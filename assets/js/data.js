@@ -466,7 +466,8 @@
     e.reviews = e.reviews.filter(r => dayStart(new Date(r.date).getTime()) !== todayKey);
     e.reviews.push({ date: now(), correct: !!correct });
     // 已掌握题重练：无论对错都不自动推送（保持 known）；其余题按周期判定是否归为已掌握
-    if (e.mastery !== 'known' && isMastered(e)) e.mastery = 'known';
+    // 自动归类掌握时同样打上 masteryAt，保证这一变化也能跨端同步
+    if (e.mastery !== 'known' && isMastered(e)) { e.mastery = 'known'; e.masteryAt = now(); }
     if (e.practiceOnce) e.practiceOnce = null;   // 本次练习即落实「加练一次」，清除标记回归原周期/已掌握（置 null 以便随 Object.assign 持久化）
     updateError(id, e);
     autoSyncTick();
@@ -480,9 +481,11 @@
     updateError(id, e); autoSyncTick();
   }
   // 提前标识已掌握（不再推送）/ 取消已掌握（恢复未掌握）：写入/清除 mastery='known'
+  // masteryAt 记录本次变更时间，供跨端合并按「较晚操作」裁决（与标星 starAt 同机制）
   function setMasteredFlag(id, on) {
     const e = getError(id); if (!e) return;
     e.mastery = on ? 'known' : 'unknown';
+    e.masteryAt = now();
     updateError(id, e); autoSyncTick();
   }
   // 重点标星：starAt 记录最近一次切换时间，供跨端合并时按「较晚操作」裁决
@@ -742,9 +745,15 @@
       // 已存在：合并云端复习记录（按「天」去重，同一天仅保留最后一次），既保历史不丢又符合「每天一次批改」
       le.reviews = dedupeReviewsByDay((le.reviews || []).concat(ce.reviews || []));
       // 其余字段本地优先（本地为空才用云端，避免覆盖刚刚的本地编辑）
-      ['text','answer','subject','mastery','kpId','srcId','mode','pinyin','createdAt','practiceOnce'].forEach(k => {
+      // 注意：mastery 已移出此列表，改由下方按 masteryAt 裁决（否则本地 known/unknown 恒非空，另一端永远同步不过来）
+      ['text','answer','subject','kpId','srcId','mode','pinyin','createdAt','practiceOnce'].forEach(k => {
         if (le[k] === undefined || le[k] === null || le[k] === '') le[k] = ce[k];
       });
+      // 掌握状态：按 masteryAt 取较晚的一次变更（手动标记/取消、走完周期自动掌握都会打时间戳）。
+      // 兼容旧数据：两端都没有 masteryAt 时退回「本地非空优先」，避免历史数据被打回。
+      const lma = Date.parse(le.masteryAt || 0) || 0, cma = Date.parse(ce.masteryAt || 0) || 0;
+      if (cma > lma) { le.mastery = ce.mastery; le.masteryAt = ce.masteryAt || ''; }
+      else if (!lma && !cma && (le.mastery === undefined || le.mastery === null || le.mastery === '')) le.mastery = ce.mastery;
       // 星标：按 starAt 取较晚的一次切换（避免另一端旧值把刚打的星覆盖掉）
       const lt = Date.parse(le.starAt || 0) || 0, ct = Date.parse(ce.starAt || 0) || 0;
       if (ct > lt) { le.starred = !!ce.starred; le.starAt = ce.starAt || ''; }
