@@ -339,10 +339,16 @@
     list.push(err); write(K('errors'), list); autoSyncTick(); return err;
   }
 
+  // 内容字段（题干/答案/图片/标签等）：编辑时打 editAt，供跨端按「较晚编辑」裁决，
+  // 避免另一端刚改的内容被「本地非空优先」挡住而同步不过来。
+  const EDIT_KEYS = ['text', 'answer', 'images', 'image', 'kpId', 'srcId', 'mode', 'pinyin'];
   function updateError(id, patch) {
     const list = read(K('errors'), []);
     const e = list.find(x => x.id === id);
-    if (e) Object.assign(e, patch);
+    if (e) {
+      Object.assign(e, patch);
+      if (patch && EDIT_KEYS.some(k => k in patch)) e.editAt = now();
+    }
     write(K('errors'), list);
     autoSyncTick(); return e;
   }
@@ -744,11 +750,26 @@
       if (!le) { map.set(ce.id, ce); return; }
       // 已存在：合并云端复习记录（按「天」去重，同一天仅保留最后一次），既保历史不丢又符合「每天一次批改」
       le.reviews = dedupeReviewsByDay((le.reviews || []).concat(ce.reviews || []));
-      // 其余字段本地优先（本地为空才用云端，避免覆盖刚刚的本地编辑）
-      // 注意：mastery 已移出此列表，改由下方按 masteryAt 裁决（否则本地 known/unknown 恒非空，另一端永远同步不过来）
-      ['text','answer','subject','kpId','srcId','mode','pinyin','createdAt','practiceOnce'].forEach(k => {
+      // 其余稳定字段本地为空才用云端（这些字段一般不改，保持本地优先）
+      ['subject','createdAt','practiceOnce'].forEach(k => {
         if (le[k] === undefined || le[k] === null || le[k] === '') le[k] = ce[k];
       });
+      // 内容编辑（题干/答案/图片/标签等）：按 editAt 较晚者裁决，确保另一端的编辑能同步过来。
+      // 旧数据两端都无 editAt 时退回「本地非空优先」，兼容历史数据。
+      const led = Date.parse(le.editAt || 0) || 0, ced = Date.parse(ce.editAt || 0) || 0;
+      if (ced > led) {
+        ['text','answer','images','image','kpId','srcId','mode','pinyin'].forEach(k => {
+          if (ce[k] !== undefined) le[k] = ce[k];
+        });
+        le.editAt = ce.editAt;
+      } else if (!led && !ced) {
+        ['text','answer','images','image','kpId','srcId','mode','pinyin'].forEach(k => {
+          if (le[k] === undefined || le[k] === null || le[k] === '') le[k] = ce[k];
+        });
+      }
+      // 未练习顺延（snoozedUntil）：取较晚的到期时间，保证两端「未练习」状态一致
+      const lsz = le.snoozedUntil || 0, csz = ce.snoozedUntil || 0;
+      if (csz > lsz) le.snoozedUntil = csz;
       // 掌握状态：按 masteryAt 取较晚的一次变更（手动标记/取消、走完周期自动掌握都会打时间戳）。
       // 兼容旧数据：两端都没有 masteryAt 时退回「本地非空优先」，避免历史数据被打回。
       const lma = Date.parse(le.masteryAt || 0) || 0, cma = Date.parse(ce.masteryAt || 0) || 0;
