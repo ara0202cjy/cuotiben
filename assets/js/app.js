@@ -2891,7 +2891,7 @@
         <div class="pf-meta">
           <span class="pf-no">第 ${gNo} 题</span>
           ${subjTag(e.subject)}
-          ${[e.kpId, e.srcId].map(id => kwName(id)).filter(Boolean).map(n => `<span class="pf-kw">${esc(n)}</span>`).join('')}
+          ${kwName(e.kpId) ? `<span class="pf-kw">${esc(kwName(e.kpId))}</span>` : ''}
         </div>
         ${q ? `<div class="pf-q">${enQuestionText(e, q)}</div>` : ''}
         ${imgList(e).length ? `<div class="pf-imgs">${imgList(e).map(s => `<img class="pf-img zoomable" src="${s}" alt=""/>`).join('')}</div>` : ''}
