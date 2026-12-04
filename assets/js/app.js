@@ -2300,12 +2300,6 @@
         b.classList.add('on');
       }));
     });
-    $$('#gradeList .btn-show-ans').forEach(b => b.addEventListener('click', () => {
-      const card = b.closest('.grade-item');
-      const ans = card && card.querySelector('.grade-ans');
-      if (ans) ans.style.display = 'block';
-      b.style.display = 'none';
-    }));
     $('#gradeBack').addEventListener('click', backFn);
     $('#gradeSave').addEventListener('click', () => {
       let ok = 0, bad = 0, skip = 0, none = 0, masteredNow = 0, redoOut = 0;
@@ -2334,19 +2328,17 @@
       toast(`今日小结：对 ${ok} / 错 ${bad}${extra ? ' · ' + extra : ''} · 推送周期已更新`);
     });
   }
-  // 单题批改卡片：折叠题面 + 显示答案 + 对/错选择
+  // 单题批改卡片：题面 + 直接显示答案 + 对/错选择
   function gradeItemHTML(e, sm, lean) {
     const isP = isDictError(e);
     const imgs = imgList(e);
     const q = (isP ? (e.pinyin || e.text || '') : (e.text || '')).slice(0, 120);
-    const hasAns = !!(e.answer && String(e.answer).trim());
     return `
       <div class="grade-item" data-id="${e.id}">
         <div class="grade-top">${srcTagsHTML(e, sm, lean)}${metaTagsHTML(e, { mastery: false })}</div>
         ${q ? `<div class="grade-q">${enQuestionText(e, q)}</div>` : ''}
         ${imgs.map(s => `<img class="grade-img zoomable" src="${s}" alt=""/>`).join('')}
-        <div class="grade-ans"${hasAns ? ' style="display:none"' : ''}><span class="ga-k">答案：</span>${e.answer || '（未填写答案）'}</div>
-        ${hasAns ? '<button class="btn-show-ans" type="button">显示答案</button>' : ''}
+        <div class="grade-ans"><span class="ga-k">答案：</span>${e.answer || '（未填写答案）'}</div>
         <div class="grade-pick">
           <button class="pick ok" type="button" data-v="ok">✓ 对</button>
           <button class="pick bad" type="button" data-v="bad">✗ 错</button>
