@@ -1039,6 +1039,58 @@
   function visibleSubjectErrs(s) {
     return sortErrs(listSubjectErrs(s).filter(searchMatch));
   }
+  // 笔记本列表主体（题本卡片）：单独渲染，供搜索时局部刷新，避免重建搜索框打断输入法
+  function renderListBooksHTML() {
+    const subjects = DB.getSubjects();
+    const expanded = state.expanded || {};
+    const f = state.filter;
+    const mSel = f.mastery || [];
+    const hasFilter = !!((f.kpIds || []).length || (f.srcIds || []).length || mSel.length || (f.wrong || []).length
+      || (f.due || []).length || f.from || f.to
+      || (f.subjects || []).length || (state.search && state.search.trim()));
+    const total = (f.subjects && f.subjects.length)
+      ? f.subjects.reduce((s, sub) => s + DB.getErrors({ subject: sub }).length, 0)
+      : DB.getErrors().length;
+    const showSubjects = hasFilter ? subjects.filter(s => visibleSubjectErrs(s).length > 0) : subjects;
+    return `
+      <p class="list-hint">点开任一错题本可预览内容 · 共 ${total} 道 · 点 ✕ 可删减${hasFilter ? '（已按筛选隐藏无匹配学科）' : ''}</p>
+      ${showSubjects.length ? showSubjects.map(s => {
+        const errs = visibleSubjectErrs(s);
+        const isOpen = !!expanded[s];
+        const allSel = errs.length > 0 && errs.every(e => state.selected.has(e.id));
+        const showAllErrs = mSel.length === 1 && mSel[0] === 'known';
+        const unmastered = showAllErrs ? [] : errs.filter(e => !DB.isMastered(e));
+        const mastered = errs.filter(e => DB.isMastered(e));
+        const mainErrs = showAllErrs ? errs : unmastered;
+        const showMastCard = !showAllErrs && mastered.length > 0;
+        let mainInner;
+        if (mainErrs.length) mainInner = mainErrs.map(e => itemHTML(e, true, true, state.selectMode, state.selected.has(e.id))).join('');
+        else if (mastered.length && !showAllErrs) mainInner = `<div class="book-empty">本本暂无未掌握错题，已掌握题已折叠在下方 ✓</div>`;
+        else mainInner = `<div class="book-empty">${hasFilter ? '该本无符合筛选的错题' : '本错题本还是空的，点 ＋ 录入吧'}</div>`;
+        return `
+        <div class="book">
+          <div class="book-head" data-s="${s}">
+            ${state.selectMode ? `<input type="checkbox" class="book-check" data-s="${s}" ${allSel ? 'checked' : ''} aria-label="全选本本"/>` : ''}
+            ${subjTag(s)}
+            <span class="book-cnt">${errs.length} 道</span>
+            <span class="book-chev">${isOpen ? '▾' : '▸'}</span>
+          </div>
+          <div class="book-body" id="book-${s}" ${isOpen ? '' : 'hidden'}>
+            ${mainInner}
+          </div>
+          ${showMastCard ? `
+          <div class="mast-card">
+            <div class="mast-head" data-ms="${s}">
+              <span class="mast-label">已掌握 ${mastered.length} 题</span>
+              <span class="mast-chev">${state.mastExpanded[s] ? '▾' : '▸'}</span>
+            </div>
+            <div class="mast-body" id="mast-${s}" ${state.mastExpanded[s] ? '' : 'hidden'}>
+              ${mastered.map(e => itemHTML(e, true, true, state.selectMode, state.selected.has(e.id))).join('')}
+            </div>
+          </div>` : ''}
+        </div>`;
+      }).join('') : `<div class="empty">没有符合当前筛选的错题</div>`}`;
+  }
   function renderList() {
     const subjects = DB.getSubjects();
     const expanded = state.expanded || {};
@@ -1085,44 +1137,7 @@
         <button class="btn ghost xs" id="batchEdit">批量改属性</button>
         <button class="btn ghost xs" id="selNone">清空选择</button>
       </div>` : ''}
-      <p class="list-hint">点开任一错题本可预览内容 · 共 ${total} 道 · 点 ✕ 可删减${hasFilter ? '（已按筛选隐藏无匹配学科）' : ''}</p>
-      ${showSubjects.length ? showSubjects.map(s => {
-        const errs = visibleSubjectErrs(s);
-        const isOpen = !!expanded[s];
-        const allSel = errs.length > 0 && errs.every(e => state.selected.has(e.id));
-        // 已掌握题单独折叠：仅在「未显式只看已掌握」时，将已掌握题收进折叠卡片，避免与待练题混在一起
-        const showAllErrs = mSel.length === 1 && mSel[0] === 'known';
-        const unmastered = showAllErrs ? [] : errs.filter(e => !DB.isMastered(e));
-        const mastered = errs.filter(e => DB.isMastered(e));
-        const mainErrs = showAllErrs ? errs : unmastered;
-        const showMastCard = !showAllErrs && mastered.length > 0;
-        let mainInner;
-        if (mainErrs.length) mainInner = mainErrs.map(e => itemHTML(e, true, true, state.selectMode, state.selected.has(e.id))).join('');
-        else if (mastered.length && !showAllErrs) mainInner = `<div class="book-empty">本本暂无未掌握错题，已掌握题已折叠在下方 ✓</div>`;
-        else mainInner = `<div class="book-empty">${hasFilter ? '该本无符合筛选的错题' : '本错题本还是空的，点 ＋ 录入吧'}</div>`;
-        return `
-        <div class="book">
-          <div class="book-head" data-s="${s}">
-            ${state.selectMode ? `<input type="checkbox" class="book-check" data-s="${s}" ${allSel ? 'checked' : ''} aria-label="全选本本"/>` : ''}
-            ${subjTag(s)}
-            <span class="book-cnt">${errs.length} 道</span>
-            <span class="book-chev">${isOpen ? '▾' : '▸'}</span>
-          </div>
-          <div class="book-body" id="book-${s}" ${isOpen ? '' : 'hidden'}>
-            ${mainInner}
-          </div>
-          ${showMastCard ? `
-          <div class="mast-card">
-            <div class="mast-head" data-ms="${s}">
-              <span class="mast-label">已掌握 ${mastered.length} 题</span>
-              <span class="mast-chev">${state.mastExpanded[s] ? '▾' : '▸'}</span>
-            </div>
-            <div class="mast-body" id="mast-${s}" ${state.mastExpanded[s] ? '' : 'hidden'}>
-              ${mastered.map(e => itemHTML(e, true, true, state.selectMode, state.selected.has(e.id))).join('')}
-            </div>
-          </div>` : ''}
-        </div>`;
-      }).join('') : `<div class="empty">没有符合当前筛选的错题</div>`}`;
+      <div id="nbBooks">${renderListBooksHTML()}</div>`;
 
     $('#openFilter').addEventListener('click', () => openFilter());
     // 排序切换：只改展示顺序，不动数据
@@ -1144,12 +1159,12 @@
       subjects.forEach(s => (state.expanded[s] = !all));
       renderList();
     });
-    // 全库搜索：输入即筛选（重渲染后保持焦点与光标位置）
+    // 全库搜索：只刷新列表主体，不重建搜索框本身（重建会打断输入法组合，导致输入一个字母出现两个）
     const sb = $('#nbSearch');
     if (sb) sb.addEventListener('input', () => {
       state.search = sb.value;
-      renderList();
-      const ns = $('#nbSearch'); if (ns) { const v = ns.value; ns.focus(); ns.value = ''; ns.value = v; }
+      const books = $('#nbBooks');
+      if (books) { books.innerHTML = renderListBooksHTML(); bindListBooks(); }
     });
     if (state.selectMode) {
       $('#repSel').addEventListener('click', () => {
@@ -1180,6 +1195,10 @@
       $('#batchEdit')?.addEventListener('click', () => openBatchEdit(Array.from(state.selected)));
       $('#selNone').addEventListener('click', () => { state.selected.clear(); renderList(); });
     }
+    bindListBooks();
+  }
+  // 绑定笔记本列表主体内的交互（整页渲染与搜索局部刷新后都要调用）
+  function bindListBooks() {
     $$('.book-head').forEach(h => h.addEventListener('click', () => {
       const s = h.dataset.s; state.expanded[s] = !state.expanded[s];
       const body = document.getElementById('book-' + s);
