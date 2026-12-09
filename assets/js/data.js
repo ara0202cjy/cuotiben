@@ -427,12 +427,16 @@
     const C = cum(iv);
     let anchor = dayStart(e.createdAt);
     let pos = 0;
+    let everWrong = false;   // 整段历史里是否出现过判错
     (e.reviews || []).forEach(r => {
       const bad = r.correct === false || r.result === 'bad';
-      if (bad) { anchor = dayStart(r.date); pos = 0; }
+      if (bad) { anchor = dayStart(r.date); pos = 0; everWrong = true; }
       else pos++;
     });
-    const mastered = pos >= iv.length;
+    // 记忆型：连续对满 3 次、且从未错过 → 直接算掌握（不必走完 5 次周期）
+    // 一旦历史里有任何一次错，就退回原规则：仍须连续对满整个周期才算掌握
+    const drillFast = getRType(e) === 'drill' && !everWrong && pos >= 3;
+    const mastered = pos >= iv.length || drillFast;
     const nextDue = mastered ? Infinity : anchor + C[pos] * DAY;
     return { iv, C, anchor, pos, mastered, nextDue };
   }
