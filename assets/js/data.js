@@ -108,16 +108,19 @@
     return removed;
   }
 
-  // 科目顺序：语文 → 英语 → 数学 → 其他（新增的自定义科目接在后面）
-  const DEFAULT_SUBJECTS = ['语文', '英语', '数学', '其他'];
+  // 科目顺序：语文 → 英语 → 数学 → 物理 → 化学 → 其他（新增的自定义科目接在后面）
+  const DEFAULT_SUBJECTS = ['语文', '英语', '数学', '物理', '化学', '其他'];
   // 科目动态管理：自动建立语数英三科错题本，可按需增删科目
   function getSubjects() {
     let s = read(K('subjects'), null);
     if (!s) { s = DEFAULT_SUBJECTS.slice(); write(K('subjects'), s); }
     else {
-      // 规范化顺序：语英数其优先，其余科目保持原有相对顺序（老用户自动生效）
-      const canon = DEFAULT_SUBJECTS.filter(d => s.includes(d));
-      const rest = s.filter(x => !canon.includes(x));
+      // 规范化顺序：默认学科（含后加的物理/化学）按序在前，其余自定义科目保持原有相对顺序。
+      // 补齐缺失的默认学科，使老用户升级后也能看到物理/化学笔记本。
+      const set = new Set(s);
+      const missing = DEFAULT_SUBJECTS.filter(d => !set.has(d));
+      const canon = DEFAULT_SUBJECTS.filter(d => set.has(d) || missing.includes(d));
+      const rest = s.filter(x => !DEFAULT_SUBJECTS.includes(x));
       const ordered = canon.concat(rest);
       if (ordered.length !== s.length || ordered.some((x, i) => x !== s[i])) {
         s = ordered; write(K('subjects'), s);

@@ -626,6 +626,59 @@
     const p = w ? DB.lookupEnPhon(w) : '';
     return p ? `<span class="en-phon">${esc(p)}</span>` : fallback;
   }
+  // 符号快捷栏定义：通用（各科都有）+ 学科专属。每项 { sym: 显示/插入值, key?: 特殊标记key, label?: 按钮文字 }
+  const SYM_COMMON = [
+    { sym: '+' }, { sym: '-' }, { sym: '×' }, { sym: '÷' },
+    { key: 'frac', label: '分数' }, { key: 'sqrt', label: '根号' }, { key: 'pow', label: '次方' }, { key: 'sub', label: '下标' },
+    { key: 'bold', label: 'B', fn: true }, { key: 'underline', label: 'U', fn: true }
+  ];
+  const SYM_BY_SUBJECT = {
+    '数学': ['△', '∠', '≌', '∽', '≥', '≤', '＞', '＜', 'π', '°', '≠', '≈', '±', '⊥', '∥', '∞', '∴', '∵'],
+    '物理': ['Ω', 'μ', 'ρ', 'λ', '℃', '⊗', '⊙', 'Δ', '→', '≥', '≤', '±'],
+    '化学': ['↑', '↓', 'Δ', '⇌', '→', '≌', '≥', '≤'],
+    '语文': ['——', '……', 'ā', 'á', 'ǎ', 'à', 'ē', 'é', 'ě', 'è'],
+    '英语': ['·', 'ˈ', 'ˌ', 'ː', 'æ', 'ə', 'ɪ', 'ɒ', 'ʌ']
+  };
+  // 符号栏点击（模块级单例，只绑定一次；通过 DOM 读写 textarea，不依赖录入表单局部状态）
+  let _symClickBound = false;
+  function handleSymClick(ev) {
+    const btn = ev.target.closest('#entrySymCommon .sym-btn, #entrySymBar .sym-btn');
+    if (!btn) return;
+    const ta = document.querySelector('#entryText'); if (!ta) return;
+    const key = btn.dataset.sym;
+    const start = ta.selectionStart, end = ta.selectionEnd;
+    const txt = ta.value;
+    const sel = txt.slice(start, end);
+    let before = '', after = '', cursor;
+    if (key === 'frac') { before = '('; after = '/)'; cursor = start + 1; }
+    else if (key === 'sqrt') { before = '√('; after = ')'; cursor = start + 2; }
+    else if (key === 'pow') { before = '^('; after = ')'; cursor = start + 2; }
+    else if (key === 'sub') { before = '_('; after = ')'; cursor = start + 2; }
+    else if (key === 'bold') { before = '**'; after = '**'; cursor = start + 2; }
+    else if (key === 'underline') { before = '__'; after = '__'; cursor = start + 2; }
+    else { before = key; after = ''; cursor = start + key.length; }
+    const mid = sel || '';
+    const insert = before + mid + after;
+    ta.value = txt.slice(0, start) + insert + txt.slice(end);
+    const pos = sel ? start + before.length + sel.length : cursor;
+    ta.focus();
+    ta.setSelectionRange(pos, pos);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));  // 触发 openEntry 的 input 监听，同步 form.text 与预览
+  }
+  function bindSymClickOnce() {
+    if (_symClickBound) return;
+    document.addEventListener('click', handleSymClick);
+    _symClickBound = true;
+  }
+  function symBtnHTML(item) {
+    if (item.key) {
+      const title = item.key === 'frac' ? '插入分数 (分子/分母)' : item.key === 'sqrt' ? '插入根号 √(… )'
+        : item.key === 'pow' ? '插入次方 ^(… )' : item.key === 'sub' ? '插入下标 _(… )'
+        : item.key === 'bold' ? '加粗选中文字' : '给选中文字加下划线';
+      return `<button type="button" class="sym-btn sym-fn" data-sym="${item.key}" title="${title}">${esc(item.label)}</button>`;
+    }
+    return `<button type="button" class="sym-btn" data-sym="${esc(item.sym)}" title="插入 ${esc(item.sym)}">${esc(item.sym)}</button>`;
+  }
   // 富文本标记（先转义再解析，防止注入）：
   //   **文字** 加粗 · __文字__ 下划线 · x^3 / x^(n+1) 次方 · √(x+1) / ³√x 根式 · (a/b) 分数
   // 占位符 + 递归，支持嵌套（如 √(x^2)、x^(1/2)、**重点**）。
@@ -654,6 +707,8 @@
       // 4) 加粗、下划线
       s = s.replace(/\*\*([^*\n]+)\*\*/g, (m, t) => push('<b>' + t + '</b>'));
       s = s.replace(/__([^_\n]+)__/g, (m, t) => push('<u>' + t + '</u>'));
+      // 5) 下标：x_1 / x_(n+1)（化学式 H_2O、数列 a_1 等）；单下划线，与双下划线标记区分
+      s = s.replace(/_\(([^()]+)\)|_([0-9a-zA-Z])/g, (m, p1, p2) => push('<sub class="math-sub">' + (p1 || p2) + '</sub>'));
       // 还原占位符：多轮，处理嵌套
       let prev;
       do { prev = s; s = s.replace(/\u0001(\d+)\u0003/g, (m, i) => tokens[+i]); } while (s !== prev);
@@ -1714,9 +1769,18 @@
       }
       // 富文本标记说明与预览：仅普通题显示（默写题已有拼音/音标预览，避免重复）
       const showFmt = !(isDict || isEnDict);
-      const tipEl = $('#entryFmtTip'), prevEl = $('#entryFmtPreview'), symEl = $('#entrySymBar');
+      const tipEl = $('#entryFmtTip'), prevEl = $('#entryFmtPreview');
+      const commonEl = $('#entrySymCommon'), subjEl = $('#entrySymBar');
       if (tipEl) tipEl.style.display = showFmt ? '' : 'none';
-      if (symEl) symEl.style.display = showFmt ? '' : 'none';
+      if (commonEl) commonEl.style.display = showFmt ? '' : 'none';
+      // 学科专属符号栏：按当前科目渲染
+      if (subjEl) {
+        const list = SYM_BY_SUBJECT[form.subject] || [];
+        subjEl.innerHTML = list.length
+          ? `<span class="sym-label">${esc(form.subject)}符号</span>` + list.map(s => symBtnHTML({ sym: s })).join('')
+          : '';
+        subjEl.style.display = (showFmt && list.length) ? '' : 'none';
+      }
       if (prevEl) {
         prevEl.style.display = showFmt ? '' : 'none';
         if (showFmt) prevEl.innerHTML = form.text
@@ -1762,18 +1826,12 @@
       ${modeSection}
       <div class="field" id="entryQField">
         <label id="entryQLabel">题干 / 错题内容</label>
-        <div class="fmt-tip" id="entryFmtTip">写法：<b>**文字**</b> 加粗，<u>__文字__</u> 下划线；<b>x^3</b> 次方、<b>x^(n+1)</b> 多次方；<b>√(x+1)</b> 根式、<b>³√x</b> 立方根；<b>(1/2)</b> 分数。例：**求** x^2 + √(a+1) 的值</div>
-        <textarea class="textarea" id="entryText" placeholder="输入或粘贴题目内容…">${form.text}</textarea>
-        <div class="sym-bar" id="entrySymBar">
-          ${['+', '-', '×', '÷', '△', '∠', '≌', '∽', '≥', '≤', '＞', '＜'].map(s => `<button type="button" class="sym-btn" data-sym="${esc(s)}" title="插入 ${esc(s)}">${esc(s)}</button>`).join('')}
-          <span class="sym-sep"></span>
-          <button type="button" class="sym-btn sym-fn" data-sym="frac" title="插入分数 (分子/分母)">分数</button>
-          <button type="button" class="sym-btn sym-fn" data-sym="sqrt" title="插入根号 √(… )">根号</button>
-          <button type="button" class="sym-btn sym-fn" data-sym="pow" title="插入次方 ^(… )">次方</button>
-          <span class="sym-sep"></span>
-          <button type="button" class="sym-btn sym-fn" data-sym="bold" title="加粗选中文字"><b>B</b></button>
-          <button type="button" class="sym-btn sym-fn" data-sym="underline" title="给选中文字加下划线"><u>U</u></button>
+        <div class="fmt-tip" id="entryFmtTip">写法：<b>**文字**</b> 加粗，<u>__文字__</u> 下划线；<b>x^3</b> 次方、<b>x_1</b> 下标；<b>√(x+1)</b> 根式、<b>(1/2)</b> 分数。例：**求** x^2 + √(a+1) 的值</div>
+        <div class="sym-bar sym-common" id="entrySymCommon">
+          ${SYM_COMMON.map(symBtnHTML).join('')}
         </div>
+        <textarea class="textarea" id="entryText" placeholder="输入或粘贴题目内容…">${form.text}</textarea>
+        <div class="sym-bar sym-subject" id="entrySymBar"></div>
         <div class="fmt-preview" id="entryFmtPreview"></div>
       </div>
       <div class="field" id="imgField"><label>图片（可一次添加多张，从相册选择，可裁剪 / 删除）</label>
@@ -1816,29 +1874,8 @@
       applyMode();
     }));
     $('#entryText').addEventListener('input', e => { form.text = e.target.value; refresh(); });
-    // 符号快捷栏：插入到光标处；成对标记包裹选中文字或把光标定位到标记中间
-    $$('#entrySymBar .sym-btn').forEach(btn => btn.addEventListener('click', () => {
-      const ta = $('#entryText'); if (!ta) return;
-      const key = btn.dataset.sym;
-      const start = ta.selectionStart, end = ta.selectionEnd;
-      const sel = form.text.slice(start, end);
-      let before = '', after = '', cursor;
-      if (key === 'frac') { before = '('; after = '/)'; cursor = start + 1; }
-      else if (key === 'sqrt') { before = '√('; after = ')'; cursor = start + 2; }
-      else if (key === 'pow') { before = '^('; after = ')'; cursor = start + 2; }
-      else if (key === 'bold') { before = '**'; after = '**'; cursor = start + 2; }
-      else if (key === 'underline') { before = '__'; after = '__'; cursor = start + 2; }
-      else { before = key; after = ''; cursor = start + key.length; }
-      // 有选中文字时包在标记中间，光标落在文字末尾
-      const mid = sel || '';
-      const insert = before + mid + after;
-      form.text = form.text.slice(0, start) + insert + form.text.slice(end);
-      ta.value = form.text;
-      const pos = sel ? start + before.length + sel.length : cursor;
-      ta.focus();
-      ta.setSelectionRange(pos, pos);
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
-    }));
+    // 符号快捷栏：全局单例监听，只绑定一次
+    bindSymClickOnce();
     $('#entryAnswer').addEventListener('input', e => (form.answer = e.target.value));
     // 重命名知识点/来源：按 id 关联，所有使用它的错题会同步更新
     $('#renameKp').addEventListener('click', () => {

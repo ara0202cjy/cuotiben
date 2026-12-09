@@ -208,8 +208,12 @@ body {
 .sym-btn:active { background: var(--primary-soft); border-color: var(--primary); }
 .sym-btn.sym-fn { font-size: 12px; min-width: 38px; }
 .sym-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
+.sym-common { margin-top: 0; margin-bottom: 7px; }
+.sym-subject { margin-top: 7px; padding-top: 7px; border-top: 0.5px dashed var(--line); }
+.sym-label { font-size: 11px; color: var(--ink-3); margin-right: 2px; }
 /* 数学符号标记：次方 / 根式 / 分数 */
 .math-sup { font-size: .72em; line-height: 0; vertical-align: super; margin-left: 1px; }
+.math-sub { font-size: .72em; line-height: 0; vertical-align: sub; margin-left: 1px; }
 .math-rad { display: inline-flex; align-items: flex-start; white-space: nowrap; vertical-align: middle; }
 .rad-deg { font-size: .6em; line-height: 1; margin-right: -2px; }
 .rad-sign { font-size: 1.15em; line-height: 1; }
