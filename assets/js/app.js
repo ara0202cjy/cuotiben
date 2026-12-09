@@ -626,18 +626,42 @@
     const p = w ? DB.lookupEnPhon(w) : '';
     return p ? `<span class="en-phon">${esc(p)}</span>` : fallback;
   }
-  // 符号快捷栏定义：通用（各科都有）+ 学科专属。每项 { sym: 显示/插入值, key?: 特殊标记key, label?: 按钮文字 }
+  // 符号快捷栏定义：通用（各科都有）+ 学科专属。
+  // 每项为字符串（直接插入的符号）或 { sym } 或 { key, label, title }（特殊标记）
   const SYM_COMMON = [
-    { sym: '+' }, { sym: '-' }, { sym: '×' }, { sym: '÷' },
-    { key: 'frac', label: '分数' }, { key: 'sqrt', label: '根号' }, { key: 'pow', label: '次方' }, { key: 'sub', label: '下标' },
-    { key: 'bold', label: 'B', fn: true }, { key: 'underline', label: 'U', fn: true }
+    { key: 'blank', label: '＿', title: '插入填空横线（需填入的空格）' },
+    { key: 'bold', label: 'B', title: '加粗选中文字' },
+    { key: 'underline', label: 'U', title: '给选中文字加下划线' }
   ];
   const SYM_BY_SUBJECT = {
-    '数学': ['△', '∠', '≌', '∽', '≥', '≤', '＞', '＜', 'π', '°', '≠', '≈', '±', '⊥', '∥', '∞', '∴', '∵'],
-    '物理': ['Ω', 'μ', 'ρ', 'λ', '℃', '⊗', '⊙', 'Δ', '→', '≥', '≤', '±'],
-    '化学': ['↑', '↓', 'Δ', '⇌', '→', '≌', '≥', '≤'],
-    '语文': ['——', '……', 'ā', 'á', 'ǎ', 'à', 'ē', 'é', 'ě', 'è'],
-    '英语': ['·', 'ˈ', 'ˌ', 'ː', 'æ', 'ə', 'ɪ', 'ɒ', 'ʌ']
+    '数学': [
+      { sym: '+' }, { sym: '-' }, { sym: '×' }, { sym: '÷' },
+      { key: 'frac', label: '分数' }, { key: 'sqrt', label: '根号' }, { key: 'pow', label: '次方' }, { key: 'sub', label: '下标' },
+      '△', '∠', '≌', '∽', '＞', '＜', '≥', '≤', 'π', '°', '≠', '≈', '±', '⊥', '∥', '∞', '∴', '∵'
+    ],
+    '物理': [
+      { key: 'sub', label: '下标' },
+      '＞', '＜', 'Ω', 'μ', 'ρ', 'λ', '℃', '⊗', '⊙', '→', '≥', '≤', '±'
+    ],
+    '化学': [
+      { key: 'sub', label: '下标' },
+      '＞', '＜', '↑', '↓', 'Δ', '⇌', '→', '≥', '≤'
+    ],
+    '语文': [
+      '——', '……',
+      { key: 'tone1', label: 'ˉ 一声', title: '一声：插入声调占位，括号内字母可换' },
+      { key: 'tone2', label: 'ˊ 二声', title: '二声：插入声调占位，括号内字母可换' },
+      { key: 'tone3', label: 'ˇ 三声', title: '三声：插入声调占位，括号内字母可换' },
+      { key: 'tone4', label: 'ˋ 四声', title: '四声：插入声调占位，括号内字母可换' }
+    ],
+    '英语': ['·', 'ˈ', 'ˌ', 'ː', 'æ', 'ə', 'ɪ', 'ɒ', 'ʌ', 'θ', 'ð', 'ʃ', 'ʒ', 'ŋ', 'ɑ', 'ɔ', 'ʊ', 'ɜ']
+  };
+  // 拼音声调映射：ˉ(a)→ā，ˊ(e)→é …… 括号里的字母可换成任意韵母
+  const PY_TONE = {
+    'ˉ': { a: 'ā', o: 'ō', e: 'ē', i: 'ī', u: 'ū', 'ü': 'ǖ', v: 'ǖ' },
+    'ˊ': { a: 'á', o: 'ó', e: 'é', i: 'í', u: 'ú', 'ü': 'ǘ', v: 'ǘ' },
+    'ˇ': { a: 'ǎ', o: 'ǒ', e: 'ě', i: 'ǐ', u: 'ǔ', 'ü': 'ǚ', v: 'ǚ' },
+    'ˋ': { a: 'à', o: 'ò', e: 'è', i: 'ì', u: 'ù', 'ü': 'ǜ', v: 'ǜ' }
   };
   // 符号栏点击（模块级单例，只绑定一次；通过 DOM 读写 textarea，不依赖录入表单局部状态）
   let _symClickBound = false;
@@ -649,20 +673,26 @@
     const start = ta.selectionStart, end = ta.selectionEnd;
     const txt = ta.value;
     const sel = txt.slice(start, end);
-    let before = '', after = '', cursor;
+    let before = '', after = '', cursor, selectLen = 0;
     if (key === 'frac') { before = '('; after = '/)'; cursor = start + 1; }
     else if (key === 'sqrt') { before = '√('; after = ')'; cursor = start + 2; }
     else if (key === 'pow') { before = '^('; after = ')'; cursor = start + 2; }
     else if (key === 'sub') { before = '_('; after = ')'; cursor = start + 2; }
+    else if (key === 'blank') { before = '＿＿＿＿'; after = ''; cursor = start + before.length; }
     else if (key === 'bold') { before = '**'; after = '**'; cursor = start + 2; }
     else if (key === 'underline') { before = '__'; after = '__'; cursor = start + 2; }
+    else if (/^tone[1-4]$/.test(key)) {
+      const marks = { tone1: 'ˉ', tone2: 'ˊ', tone3: 'ˇ', tone4: 'ˋ' };
+      before = marks[key] + '(a)'; after = ''; cursor = start + 2; selectLen = 1;  // 选中 a，可直接输入替换
+    }
     else { before = key; after = ''; cursor = start + key.length; }
     const mid = sel || '';
     const insert = before + mid + after;
     ta.value = txt.slice(0, start) + insert + txt.slice(end);
     const pos = sel ? start + before.length + sel.length : cursor;
     ta.focus();
-    ta.setSelectionRange(pos, pos);
+    if (!sel && selectLen) ta.setSelectionRange(pos, pos + selectLen);  // 选中占位字母
+    else ta.setSelectionRange(pos, pos);
     ta.dispatchEvent(new Event('input', { bubbles: true }));  // 触发 openEntry 的 input 监听，同步 form.text 与预览
   }
   function bindSymClickOnce() {
@@ -671,13 +701,14 @@
     _symClickBound = true;
   }
   function symBtnHTML(item) {
-    if (item.key) {
-      const title = item.key === 'frac' ? '插入分数 (分子/分母)' : item.key === 'sqrt' ? '插入根号 √(… )'
-        : item.key === 'pow' ? '插入次方 ^(… )' : item.key === 'sub' ? '插入下标 _(… )'
-        : item.key === 'bold' ? '加粗选中文字' : '给选中文字加下划线';
-      return `<button type="button" class="sym-btn sym-fn" data-sym="${item.key}" title="${title}">${esc(item.label)}</button>`;
+    const o = (typeof item === 'string') ? { sym: item } : item;
+    if (o.key) {
+      const title = o.title || (o.key === 'frac' ? '插入分数 (分子/分母)' : o.key === 'sqrt' ? '插入根号 √(… )'
+        : o.key === 'pow' ? '插入次方 ^(… )' : o.key === 'sub' ? '插入下标 _(… )'
+        : o.key === 'blank' ? '插入填空横线' : o.key === 'bold' ? '加粗选中文字' : '给选中文字加下划线');
+      return `<button type="button" class="sym-btn sym-fn" data-sym="${o.key}" title="${esc(title)}">${esc(o.label)}</button>`;
     }
-    return `<button type="button" class="sym-btn" data-sym="${esc(item.sym)}" title="插入 ${esc(item.sym)}">${esc(item.sym)}</button>`;
+    return `<button type="button" class="sym-btn" data-sym="${esc(o.sym)}" title="插入 ${esc(o.sym)}">${esc(o.sym)}</button>`;
   }
   // 富文本标记（先转义再解析，防止注入）：
   //   **文字** 加粗 · __文字__ 下划线 · x^3 / x^(n+1) 次方 · √(x+1) / ³√x 根式 · (a/b) 分数
@@ -687,6 +718,14 @@
       const tokens = [];
       const push = html => { const id = tokens.length; tokens.push(html); return '\u0001' + id + '\u0003'; };
       let s = str;
+      // 0) 拼音声调 ˉ(a)→ā / ˊ(e)→é ……（括号内字母可换；大写字母保留大写）
+      s = s.replace(/([ˉˊˇˋ])\(([a-zA-ZüÜvV])\)/g, (m, mark, letter) => {
+        const tbl = PY_TONE[mark] || {};
+        const lower = String(letter).toLowerCase();
+        const ch = tbl[lower];
+        if (!ch) return m;
+        return push('<span class="py-tone">' + (letter === letter.toUpperCase() ? ch.toUpperCase() : ch) + '</span>');
+      });
       // 1) 分数 (a/b)：内容限字母数字与正负号，避免误伤普通括号
       s = s.replace(/\(([0-9a-zA-Z+\-]+)\/([0-9a-zA-Z+\-]+)\)/g,
         (m, a, b) => push('<span class="math-frac"><span class="mf-n">' + a + '</span><span class="mf-d">' + b + '</span></span>'));
@@ -1777,7 +1816,7 @@
       if (subjEl) {
         const list = SYM_BY_SUBJECT[form.subject] || [];
         subjEl.innerHTML = list.length
-          ? `<span class="sym-label">${esc(form.subject)}符号</span>` + list.map(s => symBtnHTML({ sym: s })).join('')
+          ? `<span class="sym-label">${esc(form.subject)}符号</span>` + list.map(symBtnHTML).join('')
           : '';
         subjEl.style.display = (showFmt && list.length) ? '' : 'none';
       }
