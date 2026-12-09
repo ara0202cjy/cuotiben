@@ -1714,8 +1714,9 @@
       }
       // 富文本标记说明与预览：仅普通题显示（默写题已有拼音/音标预览，避免重复）
       const showFmt = !(isDict || isEnDict);
-      const tipEl = $('#entryFmtTip'), prevEl = $('#entryFmtPreview');
+      const tipEl = $('#entryFmtTip'), prevEl = $('#entryFmtPreview'), symEl = $('#entrySymBar');
       if (tipEl) tipEl.style.display = showFmt ? '' : 'none';
+      if (symEl) symEl.style.display = showFmt ? '' : 'none';
       if (prevEl) {
         prevEl.style.display = showFmt ? '' : 'none';
         if (showFmt) prevEl.innerHTML = form.text
@@ -1763,6 +1764,16 @@
         <label id="entryQLabel">题干 / 错题内容</label>
         <div class="fmt-tip" id="entryFmtTip">写法：<b>**文字**</b> 加粗，<u>__文字__</u> 下划线；<b>x^3</b> 次方、<b>x^(n+1)</b> 多次方；<b>√(x+1)</b> 根式、<b>³√x</b> 立方根；<b>(1/2)</b> 分数。例：**求** x^2 + √(a+1) 的值</div>
         <textarea class="textarea" id="entryText" placeholder="输入或粘贴题目内容…">${form.text}</textarea>
+        <div class="sym-bar" id="entrySymBar">
+          ${['+', '-', '×', '÷', '△', '∠', '≌', '∽', '≥', '≤', '＞', '＜'].map(s => `<button type="button" class="sym-btn" data-sym="${esc(s)}" title="插入 ${esc(s)}">${esc(s)}</button>`).join('')}
+          <span class="sym-sep"></span>
+          <button type="button" class="sym-btn sym-fn" data-sym="frac" title="插入分数 (分子/分母)">分数</button>
+          <button type="button" class="sym-btn sym-fn" data-sym="sqrt" title="插入根号 √(… )">根号</button>
+          <button type="button" class="sym-btn sym-fn" data-sym="pow" title="插入次方 ^(… )">次方</button>
+          <span class="sym-sep"></span>
+          <button type="button" class="sym-btn sym-fn" data-sym="bold" title="加粗选中文字"><b>B</b></button>
+          <button type="button" class="sym-btn sym-fn" data-sym="underline" title="给选中文字加下划线"><u>U</u></button>
+        </div>
         <div class="fmt-preview" id="entryFmtPreview"></div>
       </div>
       <div class="field" id="imgField"><label>图片（可一次添加多张，从相册选择，可裁剪 / 删除）</label>
@@ -1805,6 +1816,29 @@
       applyMode();
     }));
     $('#entryText').addEventListener('input', e => { form.text = e.target.value; refresh(); });
+    // 符号快捷栏：插入到光标处；成对标记包裹选中文字或把光标定位到标记中间
+    $$('#entrySymBar .sym-btn').forEach(btn => btn.addEventListener('click', () => {
+      const ta = $('#entryText'); if (!ta) return;
+      const key = btn.dataset.sym;
+      const start = ta.selectionStart, end = ta.selectionEnd;
+      const sel = form.text.slice(start, end);
+      let before = '', after = '', cursor;
+      if (key === 'frac') { before = '('; after = '/)'; cursor = start + 1; }
+      else if (key === 'sqrt') { before = '√('; after = ')'; cursor = start + 2; }
+      else if (key === 'pow') { before = '^('; after = ')'; cursor = start + 2; }
+      else if (key === 'bold') { before = '**'; after = '**'; cursor = start + 2; }
+      else if (key === 'underline') { before = '__'; after = '__'; cursor = start + 2; }
+      else { before = key; after = ''; cursor = start + key.length; }
+      // 有选中文字时包在标记中间，光标落在文字末尾
+      const mid = sel || '';
+      const insert = before + mid + after;
+      form.text = form.text.slice(0, start) + insert + form.text.slice(end);
+      ta.value = form.text;
+      const pos = sel ? start + before.length + sel.length : cursor;
+      ta.focus();
+      ta.setSelectionRange(pos, pos);
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
     $('#entryAnswer').addEventListener('input', e => (form.answer = e.target.value));
     // 重命名知识点/来源：按 id 关联，所有使用它的错题会同步更新
     $('#renameKp').addEventListener('click', () => {

@@ -198,6 +198,16 @@ body {
 .fmt-tip b, .fmt-tip u { color: var(--ink-2); }
 .fmt-preview { font-size: 13px; line-height: 1.7; color: var(--ink-2); border: 0.5px dashed var(--line); border-radius: 9px; padding: 7px 11px; margin-top: 6px; min-height: 30px; }
 .fmt-empty { color: var(--ink-3); font-size: 12px; }
+/* 符号快捷栏：一键键入数学符号与成对标记 */
+.sym-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+.sym-btn {
+  min-width: 32px; height: 30px; padding: 0 8px; font-size: 14px; line-height: 1;
+  border: 0.5px solid var(--line); background: var(--surface); color: var(--ink-2);
+  border-radius: 7px; cursor: pointer;
+}
+.sym-btn:active { background: var(--primary-soft); border-color: var(--primary); }
+.sym-btn.sym-fn { font-size: 12px; min-width: 38px; }
+.sym-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
 /* 数学符号标记：次方 / 根式 / 分数 */
 .math-sup { font-size: .72em; line-height: 0; vertical-align: super; margin-left: 1px; }
 .math-rad { display: inline-flex; align-items: flex-start; white-space: nowrap; vertical-align: middle; }
