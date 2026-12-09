@@ -36,7 +36,7 @@
     next.onclick = ev => { ev.stopPropagation(); show(idx + 1); };
   }
 
-  const state = { view: 'home', subject: '全部', filter: emptyBookFilter(), expanded: {}, mastExpanded: {}, selectMode: false, selected: new Set(), mineFilter: { subject: '全部', kpId: null, srcId: null, added: null }, mineStatOpen: true, search: '', sort: 'created', selfTest: false, revTab: 'due', revFilter: { subjects: [], kpIds: [], mastery: [], wrong: [], created: [], due: [] } };
+  const state = { view: 'home', filter: emptyBookFilter(), expanded: {}, mastExpanded: {}, selectMode: false, selected: new Set(), mineFilter: { subject: '全部', kpId: null, srcId: null, added: null }, mineStatOpen: true, search: '', sort: 'created', selfTest: false, revTab: 'due', revFilter: { subjects: [], kpIds: [], mastery: [], wrong: [], created: [], due: [] } };
   // 练习队列（选题重练）已持久化到账户存储并随云端同步，统一经 DB 读写（不再仅存内存）
   const getPractice = () => DB.getPracticeSession() || [];
   const setPractice = arr => DB.setPracticeSession(arr);
@@ -58,11 +58,6 @@
   // ★ 重点：未掌握的星标题（含尚未到期的，可提前练）
   function starredList() {
     return DB.getErrors().filter(e => e.starred && !DB.isMastered(e));
-  }
-  // 逾期：到期日早于今天零点（今天到期的算「今天」，不算逾期）
-  function overdueList() {
-    // 与「待复习」统一口径：同指已到复习日（含今天到期）的全部题
-    return DB.dueReviews();
   }
   // 每道题的来源标记：{ due: 到期, redo: 重练, practice: 加练 }
   // 同一道题既到期又在重练清单里时只显示一次，但两个标记都保留
@@ -86,13 +81,10 @@
     if (!lean && o.redo) h += '<span class="tag src-redo">重练</span>';
     return h;
   }
-  // 复习页某个切换标签下的题目：
-  //   due=今天的待复习 / redo=重练清单 / overdue=逾期（到期日早于今天）/ star=★重点（未掌握）/ all=到期+重练合并去重
+  // 复习页某个切换标签下的题目：due=待复习 / redo=重练清单 / all=两者合并去重
   function revListFor(tab) {
     const due = DB.dueReviews();
     if (tab === 'redo') return redoDueList();
-    if (tab === 'overdue') return due;  // 与「待复习」统一口径：同指已到复习日的全部题
-    if (tab === 'star') return starredList();
     if (tab === 'all') {
       const ids = new Set(due.map(e => e.id));
       return due.concat(redoDueList().filter(e => !ids.has(e.id)));
@@ -359,10 +351,6 @@
     if (!k) return '';
     const c = getSubjectColor(k.subject || fallbackSubj);
     return `<span class="tag kw-tag" style="${scStyle(c)}"><i class="subj-dot" style="background:${c}"></i>${prefix ? esc(prefix) + ' · ' : ''}${esc(k.name)}</span>`;
-  }
-  function masteryTag(m) {
-    const mm = DB.MASTERY[m] || DB.MASTERY.unknown;
-    return `<span class="mastery ${mm.cls}">${mm.label}</span>`;
   }
   // 掌握状态展示（二态）：已掌握（停止推送或手动标记）/ 未掌握（仍在推送）
   function masteryDisplay(e) {
@@ -1525,7 +1513,6 @@
       });
     }
     $('#fReset').addEventListener('click', () => {
-      state.subject = '全部';
       state.filter = emptyBookFilter();
       if (lockSubject) state.expanded[lockSubject] = true;
       closeSheet(); renderList();
@@ -1533,7 +1520,6 @@
     $('#fApply').addEventListener('click', () => {
       tmp.from = body.querySelector('#fFrom')?.value || null;
       tmp.to = body.querySelector('#fTo')?.value || null;
-      state.subject = '全部';
       state.filter = tmp;
       if (lockSubject) state.expanded[lockSubject] = true;
       closeSheet(); renderList();
@@ -1874,7 +1860,7 @@
           }));
           toast('已批量保存 ' + form.images.length + ' 道图片题 ✓');
         }
-        closeSheet(); state.subject = form.subject; state.expanded[form.subject] = true; setView('list');
+        closeSheet(); state.expanded[form.subject] = true; setView('list');
         return;
       }
       const hasText = !!form.text.trim();
@@ -1926,8 +1912,7 @@
       } else {
         DB.addError(payload);
         toast('已保存到「' + form.subject + '」错题本 ✓'); closeSheet();
-        state.subject = form.subject;            // 自动跳到对应学科错题本
-        state.expanded[form.subject] = true;    // 并展开该错题本
+        state.expanded[form.subject] = true;    // 自动展开该错题本
         setView('list');
       }
     });
@@ -2094,11 +2079,9 @@
       </div>
       <p class="rev-tip">${tab === 'redo'
         ? '重练题来自你手动勾选：批改后无论对错都会进入下一轮推送，并自动移出重练清单。'
-        : (tab === 'overdue' ? '这里列出已到复习日的题（含今天到期），越靠前逾期越久，建议先练。'
-          : (tab === 'star' ? '★ 重点是你在卡片上标星的题；未到期的也可在这里提前练，批改后按正常周期推进。'
-            : (state.selfTest
-              ? '自测模式已开启：答案默认遮住，先自己回想，点每题的「显示答案」逐个核对，再进批改记录对错。'
-              : '自测模式已关闭：不显示答案，先独立完成；需要核对时点「自测」开启，再逐题展开答案。')))}</p>
+        : (state.selfTest
+          ? '自测模式已开启：答案默认遮住，先自己回想，点每题的「显示答案」逐个核对，再进批改记录对错。'
+          : '自测模式已关闭：不显示答案，先独立完成；需要核对时点「自测」开启，再逐题展开答案。')}</p>
       ${list.length
         ? `<div id="revList">${cards}</div>`
         : `<div class="empty"><span class="em-ico">🌱</span>${emptyText}</div>`}
@@ -2154,7 +2137,7 @@
     // 导出 PDF：按当前页签 + 当前筛选导出（看到什么就导出什么）
     $('#revExportBtn')?.addEventListener('click', () => {
       if (!list.length) { toast('当前没有可导出的题'); return; }
-      const tabName = { due: '待复习', redo: '重练', overdue: '逾期', star: '重点', all: '全部' }[tab] || '待复习';
+      const tabName = { due: '待复习', redo: '重练', all: '全部' }[tab] || '待复习';
       const fch = revFilterChips();
       const tip = `已按「${esc(tabName)}」页签${fch.length ? ' + 筛选（' + esc(fch.join(' · ')) + '）' : '（未加筛选）'}列出共 ${list.length} 道，勾选后导出为 A4 PDF。单份超过 5 页会自动拆分。`;
       openExportSelect(null, list, tip);
@@ -2932,7 +2915,6 @@
   }
 
   // A4 打印内容区（@page margin:6mm）：宽 198mm、高 285mm；单份最多 5 页
-  const A4_CONTENT_W_MM = 210 - 12;
   const A4_CONTENT_H_MM = 297 - 12;
   const MAX_PAGES_PER_PDF = 5;
   // 页高安全系数：略小于真实页高，宁可提前拆分，确保每份 ≤5 页

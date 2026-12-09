@@ -141,14 +141,9 @@ body {
 .item-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
 .item-top .item-edit { margin-left: auto; }
 .subj-tag { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; background: var(--surface-2); color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
-.subj-语文 { background: #f3e6ef; color: #b072a3; }
-.subj-数学 { background: #e3eef7; color: #5d8db9; }
-.subj-英语 { background: #e7f1e8; color: #6f9e78; }
-.subj-其他 { background: #f0ece4; color: #a98f6a; }
 .subj-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
 .mastery { font-size: 11px; padding: 3px 9px; border-radius: 10px; }
 .m-unknown { background: #fbe7e7; color: #d17878; }
-.m-fuzzy   { background: #fbf0db; color: #c08f2e; }
 .m-known   { background: #e6f3ea; color: #5f9c78; }
 .item-q { font-size: 16px; color: var(--ink); margin: 6px 0; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .item-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -199,8 +194,6 @@ body {
 .input:focus, .textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .textarea { min-height: 96px; resize: vertical; }
 
-
-.opt-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .opt {
   flex: 0 0 auto; padding: 8px 14px; border-radius: 18px; cursor: pointer;
   background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); font-size: 13px;
@@ -240,8 +233,6 @@ body {
 .kw .cnt { font-size: 11px; opacity: .65; font-weight: 600; }
 .kw.active .cnt { opacity: .85; }
 /* 筛选面板：起止时间（按录入日期） */
-.f-date { flex-direction: column; align-items: flex-start; gap: 6px; flex: 1 1 100%; }
-.f-date > label { font-size: 12.5px; color: var(--ink-2); font-weight: 600; }
 .date-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .date-input {
   flex: 1 1 130px; min-width: 110px; max-width: 180px;
@@ -804,8 +795,6 @@ body {
 .today-h b { font-size: 22px; color: var(--primary-deep); margin: 0 2px; }
 .today-sub { margin: 4px 0 0; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 .today-sub b { color: var(--warn); }
-.today-subj { margin: 4px 0 0; font-size: 12px; color: var(--ink-2); }
-.today-subj b { color: var(--ink); }
 .today-mini { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--ink-2); margin-top: 12px; }
 .today-mini b { color: var(--ink); }
 .today-mini .dot { color: var(--ink-3); }
