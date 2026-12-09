@@ -552,7 +552,7 @@
     const ok = e.reviews.filter(r => r.correct).length;
     const bad = e.reviews.length - ok;
     return `
-      ${qFull ? `<div class="q-line"><div class="exp-q">${enQuestionText(e, qFull)}</div>${speakBtnHTML(e)}</div>` : ''}
+      ${qFull ? `<div class="q-line"><div class="exp-q">${fmtQuestion(e, qFull)}</div>${speakBtnHTML(e)}</div>` : ''}
       ${showImg ? imgList(e).map(s => `<img class="exp-img zoomable" src="${s}" alt=""/>`).join('') : ''}
       <div class="exp-meta-row"><span>收录于 ${fmtDate(e.createdAt)}</span><span>复习 ${e.reviews.length} 次 · 正确 ${ok} 次 · 错误 ${bad} 次</span></div>
       <div class="exp-when">${nextPushText(e)}</div>
@@ -581,7 +581,7 @@
     // 自测模式开：答案遮住，点本题「显示答案」才展开；自测模式关：完全不显示答案
     const showAns = !!(state.selfTest && ans);
     return `
-      ${qFull ? `<div class="q-line"><div class="exp-q">${enQuestionText(e, qFull)}</div>${speakBtnHTML(e)}</div>` : ''}
+      ${qFull ? `<div class="q-line"><div class="exp-q">${fmtQuestion(e, qFull)}</div>${speakBtnHTML(e)}</div>` : ''}
       ${imgList(e).map(s => `<img class="exp-img zoomable" src="${s}" alt=""/>`).join('')}
       ${showAns ? `<div class="exp-ans" data-ans-body="${e.id}" hidden><span class="ga-k">答案：</span>${esc(ans)}</div>
       <button class="btn-show-ans" type="button" data-ans-btn="${e.id}">显示答案</button>` : ''}
@@ -626,6 +626,17 @@
     const p = w ? DB.lookupEnPhon(w) : '';
     return p ? `<span class="en-phon">${esc(p)}</span>` : fallback;
   }
+  // 富文本标记：**文字** 加粗，__文字__ 下划线（先转义再替换，防止注入）
+  function richTextHTML(text) {
+    let s = esc(String(text == null ? '' : text));
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+    s = s.replace(/__([^_\n]+)__/g, '<u>$1</u>');
+    return s;
+  }
+  // 题干统一格式化入口：英语默写题走音标逻辑，其余题解析富文本标记
+  function fmtQuestion(e, text) {
+    return isEnDictError(e) ? enQuestionText(e, richTextHTML(text)) : richTextHTML(text);
+  }
   // 朗读按钮：仅「英语单词默写」题、且有英文答案时出现（答案即要朗读的单词）
   function speakBtnHTML(e, cls) {
     if (!isEnDictError(e)) return '';
@@ -642,7 +653,7 @@
     let h = '';
     if (qText) {
       const hint = isEnDictError(e) ? '<span class="en-ask">（写出英文单词）</span>' : '';
-      h += `<div class="q-line"><div class="detail-q">${enQuestionText(e, qText)}${hint}</div>${speakBtnHTML(e)}</div>`;
+      h += `<div class="q-line"><div class="detail-q">${fmtQuestion(e, qText)}${hint}</div>${speakBtnHTML(e)}</div>`;
     }
     h += imgs.map(s => `<img class="detail-img zoomable" src="${s}" alt=""/>`).join('');
     return h || '<div class="detail-q">（无内容）</div>';
@@ -660,7 +671,7 @@
           ${selectable ? `<input type="checkbox" class="item-check" data-id="${e.id}" ${selected ? 'checked' : ''} aria-label="选择"/>` : ''}
           ${metaTagsHTML(e, { subject: false, mastery: false })}
         </div>
-        ${q ? `<div class="q-line"><div class="item-q">${enQuestionText(e, q)}</div>${speakBtnHTML(e)}</div>` : ''}
+        ${q ? `<div class="q-line"><div class="item-q">${fmtQuestion(e, q)}</div>${speakBtnHTML(e)}</div>` : ''}
         ${hasImg ? imgs.map(s => `<img class="item-img zoomable" src="${s}" alt=""/>`).join('') : ''}
         ${expandable ? `<div class="item-exp" hidden>${errorExpandHTML(e, false)}</div>` : `
         <div class="item-when">录入于 ${fmtDate(e.createdAt)}</div>`}
@@ -1673,6 +1684,15 @@
       } else {
         form.pinyin = '';
       }
+      // 富文本标记说明与预览：仅普通题显示（默写题已有拼音/音标预览，避免重复）
+      const showFmt = !(isDict || isEnDict);
+      const tipEl = $('#entryFmtTip'), prevEl = $('#entryFmtPreview');
+      if (tipEl) tipEl.style.display = showFmt ? '' : 'none';
+      if (prevEl) {
+        prevEl.style.display = showFmt ? '' : 'none';
+        if (showFmt) prevEl.innerHTML = form.text
+          ? richTextHTML(form.text) : '<span class="fmt-empty">预览（输入题干后显示）</span>';
+      }
     }
     function bindKw() {
       $$('#entryKp .kw[data-kp]').forEach(x => x.addEventListener('click', () => { form.kpId = x.dataset.kp || null; refresh(); }));
@@ -1713,7 +1733,9 @@
       ${modeSection}
       <div class="field" id="entryQField">
         <label id="entryQLabel">题干 / 错题内容</label>
+        <div class="fmt-tip" id="entryFmtTip">写法：<b>**文字**</b> 加粗，<u>__文字__</u> 下划线。例：**已知** __二次函数__ 过点 (1,0)</div>
         <textarea class="textarea" id="entryText" placeholder="输入或粘贴题目内容…">${form.text}</textarea>
+        <div class="fmt-preview" id="entryFmtPreview"></div>
       </div>
       <div class="field" id="imgField"><label>图片（可一次添加多张，从相册选择，可裁剪 / 删除）</label>
         <button class="btn ghost" id="imgDrop" style="width:100%">🖼 从相册添加图片（可多选）</button>
@@ -2338,7 +2360,7 @@
     return `
       <div class="grade-item" data-id="${e.id}">
         <div class="grade-top">${srcTagsHTML(e, sm, lean)}${metaTagsHTML(e, { mastery: false })}</div>
-        ${q ? `<div class="grade-q">${enQuestionText(e, q)}</div>` : ''}
+        ${q ? `<div class="grade-q">${fmtQuestion(e, q)}</div>` : ''}
         ${imgs.map(s => `<img class="grade-img zoomable" src="${s}" alt=""/>`).join('')}
         <div class="grade-ans"><span class="ga-k">答案：</span>${e.answer || '（未填写答案）'}</div>
         <div class="grade-pick">
@@ -2807,7 +2829,7 @@
           return `
           <label class="exp-row">
             <input type="checkbox" class="exp-chk" data-id="${e.id}" checked/>
-            <span class="exp-info">${subjTag(e.subject)}<span class="exp-q">${q}</span></span>
+            <span class="exp-info">${subjTag(e.subject)}<span class="exp-q">${fmtQuestion(e, q)}</span></span>
           </label>`;
         }).join('')}
       </div>
@@ -2887,7 +2909,7 @@
           ${subjTag(e.subject)}
           ${kwName(e.kpId) ? `<span class="pf-kw">${esc(kwName(e.kpId))}</span>` : ''}
         </div>
-        ${q ? `<div class="pf-q">${enQuestionText(e, q)}</div>` : ''}
+        ${q ? `<div class="pf-q">${fmtQuestion(e, q)}</div>` : ''}
         ${imgList(e).length ? `<div class="pf-imgs">${imgList(e).map(s => `<img class="pf-img zoomable" src="${s}" alt=""/>`).join('')}</div>` : ''}
         ${(reserve && needWrite(e)) ? `<div class="pf-write"><span>作答区域</span></div>` : ''}
       </div>`;
