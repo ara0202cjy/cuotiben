@@ -626,12 +626,40 @@
     const p = w ? DB.lookupEnPhon(w) : '';
     return p ? `<span class="en-phon">${esc(p)}</span>` : fallback;
   }
-  // 富文本标记：**文字** 加粗，__文字__ 下划线（先转义再替换，防止注入）
+  // 富文本标记（先转义再解析，防止注入）：
+  //   **文字** 加粗 · __文字__ 下划线 · x^3 / x^(n+1) 次方 · √(x+1) / ³√x 根式 · (a/b) 分数
+  // 占位符 + 递归，支持嵌套（如 √(x^2)、x^(1/2)、**重点**）。
   function richTextHTML(text) {
-    let s = esc(String(text == null ? '' : text));
-    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
-    s = s.replace(/__([^_\n]+)__/g, '<u>$1</u>');
-    return s;
+    function parse(str) {
+      const tokens = [];
+      const push = html => { const id = tokens.length; tokens.push(html); return '\u0001' + id + '\u0003'; };
+      let s = str;
+      // 1) 分数 (a/b)：内容限字母数字与正负号，避免误伤普通括号
+      s = s.replace(/\(([0-9a-zA-Z+\-]+)\/([0-9a-zA-Z+\-]+)\)/g,
+        (m, a, b) => push('<span class="math-frac"><span class="mf-n">' + a + '</span><span class="mf-d">' + b + '</span></span>'));
+      // 2) 根式：³√(x+1) / √(x+1) / √x；被开方数递归解析
+      s = s.replace(/([0-9³⁴⁵⁶⁷⁸⁹])?√\(([^()]+)\)|([0-9³⁴⁵⁶⁷⁸⁹])?√([a-zA-Z0-9])/g,
+        (m, d1, inner, d2, single) => {
+          const supMap = { '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
+          const rawDeg = d1 || d2 || '';
+          const deg = supMap[rawDeg] || rawDeg;
+          const rad = inner || single || '';
+          return push('<span class="math-rad">'
+            + (deg ? '<sup class="rad-deg">' + deg + '</sup>' : '')
+            + '<span class="rad-sign">√</span><span class="rad-radicand">' + parse(rad) + '</span></span>');
+        });
+      // 3) 次方：x^(n+1) / x^{n+1} / x^3 / x^<占位符>（占位符用于分数指数等嵌套）
+      s = s.replace(/\^\(([^()]+)\)|\^\{([^{}]+)\}|\^(\u0001\d+\u0003|[a-zA-Z0-9])/g,
+        (m, p1, p2, p3) => push('<sup class="math-sup">' + (p1 || p2 || p3) + '</sup>'));
+      // 4) 加粗、下划线
+      s = s.replace(/\*\*([^*\n]+)\*\*/g, (m, t) => push('<b>' + t + '</b>'));
+      s = s.replace(/__([^_\n]+)__/g, (m, t) => push('<u>' + t + '</u>'));
+      // 还原占位符：多轮，处理嵌套
+      let prev;
+      do { prev = s; s = s.replace(/\u0001(\d+)\u0003/g, (m, i) => tokens[+i]); } while (s !== prev);
+      return s;
+    }
+    return parse(esc(String(text == null ? '' : text)));
   }
   // 题干统一格式化入口：英语默写题走音标逻辑，其余题解析富文本标记
   function fmtQuestion(e, text) {
@@ -1733,7 +1761,7 @@
       ${modeSection}
       <div class="field" id="entryQField">
         <label id="entryQLabel">题干 / 错题内容</label>
-        <div class="fmt-tip" id="entryFmtTip">写法：<b>**文字**</b> 加粗，<u>__文字__</u> 下划线。例：**已知** __二次函数__ 过点 (1,0)</div>
+        <div class="fmt-tip" id="entryFmtTip">写法：<b>**文字**</b> 加粗，<u>__文字__</u> 下划线；<b>x^3</b> 次方、<b>x^(n+1)</b> 多次方；<b>√(x+1)</b> 根式、<b>³√x</b> 立方根；<b>(1/2)</b> 分数。例：**求** x^2 + √(a+1) 的值</div>
         <textarea class="textarea" id="entryText" placeholder="输入或粘贴题目内容…">${form.text}</textarea>
         <div class="fmt-preview" id="entryFmtPreview"></div>
       </div>

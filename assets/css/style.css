@@ -198,6 +198,15 @@ body {
 .fmt-tip b, .fmt-tip u { color: var(--ink-2); }
 .fmt-preview { font-size: 13px; line-height: 1.7; color: var(--ink-2); border: 0.5px dashed var(--line); border-radius: 9px; padding: 7px 11px; margin-top: 6px; min-height: 30px; }
 .fmt-empty { color: var(--ink-3); font-size: 12px; }
+/* 数学符号标记：次方 / 根式 / 分数 */
+.math-sup { font-size: .72em; line-height: 0; vertical-align: super; margin-left: 1px; }
+.math-rad { display: inline-flex; align-items: flex-start; white-space: nowrap; vertical-align: middle; }
+.rad-deg { font-size: .6em; line-height: 1; margin-right: -2px; }
+.rad-sign { font-size: 1.15em; line-height: 1; }
+.rad-radicand { border-top: 1px solid currentColor; padding: 1px 3px 0 2px; margin-top: 1px; line-height: 1.2; }
+.math-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.05; margin: 0 2px; }
+.math-frac .mf-n { border-bottom: 1px solid currentColor; padding: 0 3px; }
+.math-frac .mf-d { padding: 0 3px; }
 
 .opt {
   flex: 0 0 auto; padding: 8px 14px; border-radius: 18px; cursor: pointer;
