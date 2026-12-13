@@ -457,6 +457,19 @@
     const avgWrong = due.length ? (wronged / due.length).toFixed(1) : '0.0';
     const drillN = due.filter(e => DB.getRType(e) === 'drill').length;
 
+    // —— 最近一次批改回顾：按「最后一条复习记录的日期」取最近一批（同一天视为一批）——
+    const reviewed = errs.filter(e => (e.reviews || []).length);
+    const lastStamp = reviewed.reduce((mx, e) => {
+      const t = new Date(e.reviews[e.reviews.length - 1].date).getTime();
+      return t > mx ? t : mx;
+    }, 0);
+    const lastDay = lastStamp ? new Date(lastStamp).toDateString() : '';
+    const lastBatch = lastDay ? reviewed.filter(e =>
+      new Date(e.reviews[e.reviews.length - 1].date).toDateString() === lastDay
+    ) : [];
+    const badOnes = lastBatch.filter(e => lastReviewResult(e) === 'bad');
+    const goodOnes = lastBatch.filter(e => lastReviewResult(e) === 'ok');
+
     $('#view').innerHTML = `
       <div class="hero compact">
         <div class="hero-title">
@@ -494,6 +507,37 @@
           ? '<p class="today-done" style="color:var(--ink-3)">还没有错题，点底部「＋」录第一道吧</p>'
           : (allDone ? '<p class="today-done">今日已全部完成 ✓ 明天继续保持</p>' : '')}
       </div>
+
+      ${lastBatch.length ? `
+      <div class="card review-recap">
+        <p class="rr-h">最近一次批改 <span>${new Date(lastStamp).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} · 对 ${goodOnes.length} / 错 ${badOnes.length}</span></p>
+        ${badOnes.length ? `
+        <div class="rr-bad">
+          ${badOnes.map(e => {
+            const q = (isDictError(e) ? (e.pinyin || e.text || '') : (e.text || '')).slice(0, 200);
+            return `<div class="rr-item bad">
+              <div class="rr-top">${subjTag(e.subject)}${kwTagHtml(e.kpId ? kwOf(e.kpId) : null, '', e.subject)}<span class="rr-res">✗ 做错</span></div>
+              ${q ? `<div class="rr-q">${fmtQuestion(e, q)}</div>` : ''}
+              ${imgList(e).length ? `<div class="rr-imgs">${imgList(e).map(s => `<img class="zoomable" src="${s}" alt=""/>`).join('')}</div>` : ''}
+              <div class="rr-a"><span>正确答案：</span>${e.answer ? fmtQuestion(e, e.answer) : '（未填写）'}</div>
+            </div>`;
+          }).join('')}
+        </div>` : '<p class="rr-none">这次全对，没有做错的题 🎉</p>'}
+        ${goodOnes.length ? `
+        <details class="rr-fold">
+          <summary>做对 ${goodOnes.length} 道 · 点开查看</summary>
+          <div class="rr-good">
+            ${goodOnes.map(e => {
+              const q = (isDictError(e) ? (e.pinyin || e.text || '') : (e.text || '')).slice(0, 200);
+              return `<div class="rr-item good">
+                <div class="rr-top">${subjTag(e.subject)}<span class="rr-res ok">✓ 做对</span></div>
+                ${q ? `<div class="rr-q">${fmtQuestion(e, q)}</div>` : ''}
+                <div class="rr-a"><span>答案：</span>${e.answer ? fmtQuestion(e, e.answer) : '—'}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        </details>` : ''}
+      </div>` : ''}
 
       ${revCount ? `
       <div class="card today-detail">
