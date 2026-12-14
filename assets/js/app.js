@@ -359,15 +359,17 @@
       : '<span class="mastery m-unknown">未掌握</span>';
   }
   function kwName(id) { const k = DB.getKeywords().find(x => x.id === id); return k ? k.name : ''; }
-  // 卡片顶部统一标签：科目 → 知识点 → 来源 → 题型 → 掌握情况
+  // 卡片顶部统一标签：科目 → 知识点 → 来源 → 错因 → 题型 → 掌握情况
   // opts.subject / opts.mastery 可关闭：笔记本卡片已按科目分组、已掌握题单独折叠，无需重复展示
   function metaTagsHTML(e, opts) {
     const o = Object.assign({ subject: true, mastery: true }, opts || {});
     const kp = e.kpId ? kwOf(e.kpId) : null;
     const src = e.srcId ? kwOf(e.srcId) : null;
+    const cause = e.causeId ? kwOf(e.causeId) : null;
     return (o.subject ? subjTag(e.subject) : '')
       + (kp ? kwTagHtml(kp, '', e.subject) : '')
       + (src ? kwTagHtml(src, '', e.subject) : '')
+      + (cause ? `<span class="tag cause-tag" style="border-color:#d9a06a;color:#a8662f">错因·${esc(cause.name)}</span>` : '')
       + (e.kpId ? (DB.getRType(e) === 'drill' ? '<span class="tag drill">记忆型</span>' : '<span class="tag stable">稳定型</span>') : '')
       + (e.starred ? '<span class="tag star">★ 重点</span>' : '')
       + (o.mastery ? masteryDisplay(e) : '');
@@ -516,7 +518,7 @@
           ${badOnes.map(e => {
             const q = (isDictError(e) ? (e.pinyin || e.text || '') : (e.text || '')).slice(0, 200);
             return `<div class="rr-item bad">
-              <div class="rr-top">${subjTag(e.subject)}${kwTagHtml(e.kpId ? kwOf(e.kpId) : null, '', e.subject)}<span class="rr-res">✗ 做错</span></div>
+              <div class="rr-top">${subjTag(e.subject)}${kwTagHtml(e.kpId ? kwOf(e.kpId) : null, '', e.subject)}${e.causeId && kwOf(e.causeId) ? `<span class="tag cause-tag">错因·${esc(kwOf(e.causeId).name)}</span>` : ''}<span class="rr-res">✗ 做错</span></div>
               ${q ? `<div class="rr-q">${fmtQuestion(e, q)}</div>` : ''}
               ${imgList(e).length ? `<div class="rr-imgs">${imgList(e).map(s => `<img class="zoomable" src="${s}" alt=""/>`).join('')}</div>` : ''}
               <div class="rr-a"><span>正确答案：</span>${e.answer ? fmtQuestion(e, e.answer) : '（未填写）'}</div>
@@ -744,6 +746,7 @@
     document.addEventListener('click', handleSymClick);
     _symClickBound = true;
   }
+  function kwTypeLabel(type) { return type === 'kp' ? '知识点' : type === 'cause' ? '错因' : '来源'; }
   function symBtnHTML(item) {
     const o = (typeof item === 'string') ? { sym: item } : item;
     if (o.key) {
@@ -1163,7 +1166,7 @@
   function searchMatch(e) {
     const q = (state.search || '').trim().toLowerCase();
     if (!q) return true;
-    const hay = [e.text, e.answer, e.pinyin, kwName(e.kpId), kwName(e.srcId)]
+    const hay = [e.text, e.answer, e.pinyin, kwName(e.kpId), kwName(e.srcId), kwName(e.causeId)]
       .filter(Boolean).join(' ').toLowerCase();
     return hay.indexOf(q) !== -1;
   }
@@ -1210,7 +1213,7 @@
     const expanded = state.expanded || {};
     const f = state.filter;
     const mSel = f.mastery || [];
-    const hasFilter = !!((f.kpIds || []).length || (f.srcIds || []).length || mSel.length || (f.wrong || []).length
+    const hasFilter = !!((f.kpIds || []).length || (f.srcIds || []).length || (f.causeIds || []).length || mSel.length || (f.wrong || []).length
       || (f.due || []).length || f.from || f.to
       || (f.subjects || []).length || (state.search && state.search.trim()));
     const total = (f.subjects && f.subjects.length)
@@ -1261,7 +1264,7 @@
     const expanded = state.expanded || {};
     const f = state.filter;
     const mSel = f.mastery || [];
-    const hasFilter = !!((f.kpIds || []).length || (f.srcIds || []).length || mSel.length || (f.wrong || []).length
+    const hasFilter = !!((f.kpIds || []).length || (f.srcIds || []).length || (f.causeIds || []).length || mSel.length || (f.wrong || []).length
       || (f.due || []).length || f.from || f.to
       || (f.subjects || []).length || (state.search && state.search.trim()));
     const total = (f.subjects && f.subjects.length)
@@ -1478,6 +1481,10 @@
         if (targetSubj && targetSubj !== e.subject) {
           if (kpSel === '' && !kpObj) patch.kpId = null;
           if (srcSel === '' && !srcObj) patch.srcId = null;
+          if (e.causeId) {
+            const ck = DB.getKeywords('cause').find(k => k.id === e.causeId);
+            if (!ck || ck.subject !== targetSubj) patch.causeId = null;
+          }
         }
         if (kpSel === '__none') patch.kpId = null;
         else if (kpObj) patch.kpId = kpSel;
@@ -1507,15 +1514,16 @@
     return last.correct === false || last.result === 'bad' ? 'bad' : 'ok';
   }
   // 笔记本筛选默认值（全部不限）
-  function emptyBookFilter() { return { subjects: [], kpIds: [], srcIds: [], mastery: [], wrong: [], practiced: [], lastResult: [], due: [], from: null, to: null }; }
+  function emptyBookFilter() { return { subjects: [], kpIds: [], srcIds: [], causeIds: [], mastery: [], wrong: [], practiced: [], lastResult: [], due: [], from: null, to: null }; }
   // 笔记本筛选：同组多选取「或」，组间取「且」
   function matchBookFilter(e) {
     const f = state.filter || {};
-    const subs = f.subjects || [], kp = f.kpIds || [], src = f.srcIds || [], ma = f.mastery || [], wr = f.wrong || [], du = f.due || [], lr = f.lastResult || [];
+    const subs = f.subjects || [], kp = f.kpIds || [], src = f.srcIds || [], cause = f.causeIds || [], ma = f.mastery || [], wr = f.wrong || [], du = f.due || [], lr = f.lastResult || [];
     // 学科：可多选，命中任一即可
     if (subs.length && !subs.includes(e.subject)) return false;
     if (kp.length && !kp.includes(e.kpId)) return false;
     if (src.length && !src.includes(e.srcId)) return false;
+    if (cause.length && !cause.includes(e.causeId)) return false;
     if (ma.length && !ma.includes(DB.isMastered(e) ? 'known' : 'unknown')) return false;
     if (wr.length) {
       const w = wrongCount(e);
@@ -1567,7 +1575,7 @@
     const f = state.filter || {};
     let n = 0;
     if ((f.subjects || []).length) n++;
-    ['kpIds', 'srcIds', 'mastery', 'wrong', 'practiced', 'lastResult', 'due'].forEach(k => { if ((f[k] || []).length) n++; });
+    ['kpIds', 'srcIds', 'causeIds', 'mastery', 'wrong', 'practiced', 'lastResult', 'due'].forEach(k => { if ((f[k] || []).length) n++; });
     if (f.from || f.to) n++;
     return n ? `（${n}）` : '';
   }
@@ -1604,7 +1612,7 @@
   function openFilter(lockSubject) {
     const src = state.filter || {};
     const tmp = emptyBookFilter();
-    ['subjects', 'kpIds', 'srcIds', 'mastery', 'wrong', 'practiced', 'lastResult', 'due'].forEach(k => { tmp[k] = [...(src[k] || [])]; });
+    ['subjects', 'kpIds', 'srcIds', 'causeIds', 'mastery', 'wrong', 'practiced', 'lastResult', 'due'].forEach(k => { tmp[k] = [...(src[k] || [])]; });
     tmp.from = src.from || ''; tmp.to = src.to || '';
     let selSubs = lockSubject ? [lockSubject] : (tmp.subjects || []).slice();
     const allErrs = DB.getErrors();
@@ -1622,6 +1630,7 @@
         </div></div>`}
         <div class="f-group"><label>知识点（可多选）</label><div class="kw-box" id="fKp"></div></div>
         <div class="f-group"><label>来源（可多选）</label><div class="kw-box" id="fSrc"></div></div>
+        <div class="f-group"><label>错因（可多选）</label><div class="kw-box" id="fCause"></div></div>
         <div class="f-group"><label>掌握程度（可多选）</label><div class="kw-box" id="fM">
           <span class="kw ${tmp.mastery.length ? '' : 'active'}" data-v="">不限</span>
           ${Object.values(DB.MASTERY).map(m => `<span class="kw ${tmp.mastery.includes(m.key) ? 'active' : ''}" data-v="${m.key}">${m.label}</span>`).join('')}
@@ -1675,6 +1684,7 @@
     };
     fillKw('fKp', 'kp', 'kpIds');
     fillKw('fSrc', 'src', 'srcIds');
+    fillKw('fCause', 'cause', 'causeIds');
     bindChipMulti(body.querySelector('#fM'), tmp.mastery);
     bindChipMulti(body.querySelector('#fW'), tmp.wrong);
     bindChipMulti(body.querySelector('#fP'), tmp.practiced);
@@ -1684,9 +1694,10 @@
       // 学科多选：点选切换，选中后知识点/来源按所选学科取并集
       bindChipMulti(body.querySelector('#fSubj'), tmp.subjects, () => {
         selSubs = tmp.subjects.slice();
-        tmp.kpIds = []; tmp.srcIds = [];
+        tmp.kpIds = []; tmp.srcIds = []; tmp.causeIds = [];
         fillKw('fKp', 'kp', 'kpIds');
         fillKw('fSrc', 'src', 'srcIds');
+        fillKw('fCause', 'cause', 'causeIds');
       });
     }
     $('#fReset').addEventListener('click', () => {
@@ -1757,6 +1768,7 @@
       images: err ? imgList(err) : [],
       kpId: err ? (err.kpId || null) : null,
       srcId: err ? (err.srcId || null) : null,
+      causeId: err ? (err.causeId || null) : null,
       mastery: err ? (err.mastery || 'unknown') : 'unknown',
       answer: err ? (err.answer || '') : '',
       pinyin: err ? (err.pinyin || '') : '',
@@ -1795,9 +1807,16 @@
         ${list.map(k => `<span class="kw ${form.srcId === k.id ? 'active' : ''}" data-src="${k.id}">${k.name}</span>`).join('')}
         <span class="kw kw-add" id="addSrc">＋ 新增来源</span>`;
     }
+    function causeOptions() {
+      const list = sortKwBySubject(DB.getKeywords('cause').filter(k => k.subject === form.subject));
+      return `<span class="kw ${!form.causeId ? 'active' : ''}" data-cause="">不选</span>
+        ${list.map(k => `<span class="kw ${form.causeId === k.id ? 'active' : ''}" data-cause="${k.id}">${k.name}</span>`).join('')}
+        <span class="kw kw-add" id="addCause">＋ 新增错因</span>`;
+    }
     function refresh() {
       $('#entryKp').innerHTML = kpOptions();
       $('#entrySrc').innerHTML = srcOptions();
+      $('#entryCause').innerHTML = causeOptions();
       bindKw();
       // 语文字词默写 -> 中文转拼音题目，中文作为正确答案，隐藏"正确答案"输入框
       const kp = DB.getKeywords('kp').find(k => k.id === form.kpId);
@@ -1873,6 +1892,7 @@
     function bindKw() {
       $$('#entryKp .kw[data-kp]').forEach(x => x.addEventListener('click', () => { form.kpId = x.dataset.kp || null; refresh(); }));
       $$('#entrySrc .kw[data-src]').forEach(x => x.addEventListener('click', () => { form.srcId = x.dataset.src || null; refresh(); }));
+      $$('#entryCause .kw[data-cause]').forEach(x => x.addEventListener('click', () => { form.causeId = x.dataset.cause || null; refresh(); }));
       $('#addKp')?.addEventListener('click', () => {
         const n = prompt('输入新知识点名称：'); if (n && n.trim()) { const k = DB.addKeyword('kp', n, form.subject); form.kpId = k.id; refresh(); }
       });
@@ -1884,6 +1904,9 @@
       });
       $('#addSrc')?.addEventListener('click', () => {
         const n = prompt('输入新来源名称（如：单元测试/作业）：'); if (n && n.trim()) { const k = DB.addKeyword('src', n, form.subject); form.srcId = k.id; refresh(); }
+      });
+      $('#addCause')?.addEventListener('click', () => {
+        const n = prompt('输入新错因名称（如：概念不清/计算失误/审题错误）：'); if (n && n.trim()) { const k = DB.addKeyword('cause', n, form.subject); form.causeId = k.id; refresh(); }
       });
     }
     // 根据录入方式 / 批量类型显隐字段并设置提示
@@ -1930,6 +1953,8 @@
         <button class="btn ghost sm" id="renameKp" style="margin-top:8px">✎ 重命名所选知识点</button></div>
       <div class="field"><label>来源</label><div class="kw-box" id="entrySrc">${srcOptions()}</div>
         <button class="btn ghost sm" id="renameSrc" style="margin-top:8px">✎ 重命名所选来源</button></div>
+      <div class="field"><label>错因分类</label><div class="kw-box" id="entryCause">${causeOptions()}</div>
+        <button class="btn ghost sm" id="renameCause" style="margin-top:8px">✎ 重命名所选错因</button></div>
       <div class="field" id="entryAnsField">
         <label>正确答案</label>
         <textarea class="textarea" id="entryAnswer" placeholder="填写正确答案与解析…">${form.answer}</textarea>
@@ -1942,7 +1967,7 @@
     $$('#entrySubj .chip').forEach(c => c.addEventListener('click', () => {
       form.subject = c.dataset.s;
       $$('#entrySubj .chip').forEach(x => x.classList.toggle('active', x === c));
-      form.kpId = null; form.srcId = null;
+      form.kpId = null; form.srcId = null; form.causeId = null;
       refresh();
     }));
     // 录入方式 / 批量类型切换
@@ -1975,6 +2000,14 @@
       const n = prompt('重命名来源（将同步更新所有使用它的错题）：', cur ? cur.name : '');
       if (n && n.trim() && n.trim() !== (cur && cur.name)) {
         DB.updateKeyword(form.srcId, n.trim()); refresh(); toast('已重命名，相关错题同步更新 ✓');
+      }
+    });
+    $('#renameCause')?.addEventListener('click', () => {
+      if (!form.causeId) { toast('请先选择一个错因再重命名'); return; }
+      const cur = DB.getKeywords('cause').find(k => k.id === form.causeId);
+      const n = prompt('重命名错因（将同步更新所有使用它的错题）：', cur ? cur.name : '');
+      if (n && n.trim() && n.trim() !== (cur && cur.name)) {
+        DB.updateKeyword(form.causeId, n.trim()); refresh(); toast('已重命名，相关错题同步更新 ✓');
       }
     });
     // 渲染图片预览 + 裁剪按钮（图片可矩形裁剪，不做识别）
@@ -2039,19 +2072,19 @@
               if (!mean) enMissed++;
               DB.addError({
                 subject: form.subject, mode: 'text', text: mean || seg, image: null, images: [],
-                kpId: form.kpId, srcId: form.srcId, mastery: form.mastery,
+                kpId: form.kpId, srcId: form.srcId, causeId: form.causeId, mastery: form.mastery,
                 answer: mean ? seg : '', pinyin: ''
               });
             } else if (isDict) {
               const py = DB.toPinyin(seg);
               DB.addError({
                 subject: form.subject, mode: 'text', text: py || seg, image: null, images: [],
-                kpId: form.kpId, srcId: form.srcId, mastery: form.mastery, answer: seg, pinyin: py
+                kpId: form.kpId, srcId: form.srcId, causeId: form.causeId, mastery: form.mastery, answer: seg, pinyin: py
               });
             } else {
               DB.addError({
                 subject: form.subject, mode: 'text', text: seg, image: null, images: [],
-                kpId: form.kpId, srcId: form.srcId, mastery: form.mastery, answer: '', pinyin: ''
+                kpId: form.kpId, srcId: form.srcId, causeId: form.causeId, mastery: form.mastery, answer: '', pinyin: ''
               });
             }
           });
@@ -2060,7 +2093,7 @@
           if (!form.images.length) { toast('请至少添加一张图片'); return; }
           form.images.forEach(img => DB.addError({
             subject: form.subject, mode: 'image', text: '', image: img, images: [img],
-            kpId: form.kpId, srcId: form.srcId, mastery: form.mastery, answer: '', pinyin: ''
+            kpId: form.kpId, srcId: form.srcId, causeId: form.causeId, mastery: form.mastery, answer: '', pinyin: ''
           }));
           toast('已批量保存 ' + form.images.length + ' 道图片题 ✓');
         }
@@ -2078,7 +2111,7 @@
       let payload = {
         subject: form.subject, mode,
         text: form.text, image: form.images[0] || null, images: form.images,
-        kpId: form.kpId, srcId: form.srcId, mastery: form.mastery, answer: form.answer,
+        kpId: form.kpId, srcId: form.srcId, causeId: form.causeId, mastery: form.mastery, answer: form.answer,
         pinyin: '',
       };
       if (isEnDict && hasText) {
@@ -2556,7 +2589,7 @@
 
   /* ---------------- 我的 ---------------- */
   function renderMine() {
-    const kps = DB.getKeywords('kp').length, srcs = DB.getKeywords('src').length;
+    const kps = DB.getKeywords('kp').length, srcs = DB.getKeywords('src').length, causes = DB.getKeywords('cause').length;
     $('#view').innerHTML = `
       <div class="ms-panel" id="msPanel">
         <div class="ms-head" id="msToggle">
@@ -2568,9 +2601,11 @@
       <div class="menu">
         <div class="row" id="mKp"><span class="mi">🏷</span><span class="mt">知识点管理</span><span class="mr">${kps} 个 ›</span></div>
         <div class="row" id="mSrc"><span class="mi">📌</span><span class="mt">来源管理</span><span class="mr">${srcs} 个 ›</span></div>
+        <div class="row" id="mCause"><span class="mi">🔍</span><span class="mt">错因管理</span><span class="mr">${causes} 个 ›</span></div>
       </div>`;
     $('#mKp').addEventListener('click', () => openKwManage('kp'));
     $('#mSrc').addEventListener('click', () => openKwManage('src'));
+    $('#mCause').addEventListener('click', () => openKwManage('cause'));
     $('#msToggle').addEventListener('click', () => { state.mineStatOpen = !state.mineStatOpen; renderMine(); });
     bindMineStat();
   }
@@ -2777,14 +2812,14 @@
            </div>` : '';
       return `
         <button class="close-x">✕</button>
-        <h3>${type === 'kp' ? '知识点' : '来源'}管理</h3>
+        <h3>${kwTypeLabel(type)}管理</h3>
         <div class="seg" id="kwSubj">
           ${subjects.map(s => { const c = getSubjectColor(s); return `<button class="chip kw-sc ${s === sel ? 'active' : ''}" style="${scStyle(c)}" data-s="${s}"><i class="subj-dot" style="background:${c}"></i>${s}</button>`; }).join('')}
         </div>
         ${rTypeSeg}
-        <p class="f-hint" style="margin:6px 2px 0">下方按学科分类（语文→英语→数学→其他）分组展示全部${type === 'kp' ? '知识点' : '来源'}，点击「新增」加入上方选中科目。</p>
+        <p class="f-hint" style="margin:6px 2px 0">下方按学科分类（语文→英语→数学→其他）分组展示全部${kwTypeLabel(type)}，点击「新增」加入上方选中科目。</p>
         <div id="kwList" style="margin-top:8px">${listHTML()}</div>
-        <button class="btn" id="kwAdd" style="margin-top:12px">＋ 新增${type === 'kp' ? '知识点' : '来源'}（${sel}）</button>`;
+        <button class="btn" id="kwAdd" style="margin-top:12px">＋ 新增${kwTypeLabel(type)}（${sel}）</button>`;
     }
     const body = openSheet(sheetHTML());
     function rebind() {
@@ -2831,9 +2866,9 @@
         if (e.key === 'Escape') { editingId = null; rebind(); }
       });
       body.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
-        const used = DB.getErrors().filter(e => e.kpId === b.dataset.del || e.srcId === b.dataset.del).length;
-        if (used > 0) { toast('该' + (type === 'kp' ? '知识点' : '来源') + '下还有 ' + used + ' 道错题，暂不可删除（请先处理相关错题）'); return; }
-        if (confirm('删除该' + (type === 'kp' ? '知识点' : '来源') + '？')) { DB.deleteKeyword(b.dataset.del); rebind(); }
+        const used = DB.getErrors().filter(e => e.kpId === b.dataset.del || e.srcId === b.dataset.del || e.causeId === b.dataset.del).length;
+        if (used > 0) { toast('该' + (kwTypeLabel(type)) + '下还有 ' + used + ' 道错题，暂不可删除（请先处理相关错题）'); return; }
+        if (confirm('删除该' + (kwTypeLabel(type)) + '？')) { DB.deleteKeyword(b.dataset.del); rebind(); }
       }));
       body.querySelector('#kwAdd').addEventListener('click', () => {
         const n = prompt('输入名称：'); if (n && n.trim()) { DB.addKeyword(type, n, sel, selRType); rebind(); }

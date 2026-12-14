@@ -222,8 +222,8 @@
 
   /* ---------- 关键词（知识点 / 来源） ---------- */
   /**
-   * keyword: { id, type:'kp'|'src', subject, name }
-   *  type 'kp' = 知识点；'src' = 错题来源
+   * keyword: { id, type:'kp'|'src'|'cause', subject, name }
+   *  type 'kp' = 知识点；'src' = 错题来源；'cause' = 错因分类
    */
   function getKeywords(type) {
     const list = read(K('keywords'), []);
@@ -302,7 +302,7 @@
    * error: {
    *   id, subject, mode:'text'|'image'|'mixed',
    *   text, images:[dataURL], image(首个,兼容旧数据), pinyin,
-   *   kpId, srcId, mastery:'unknown'|'known', starred, starAt,
+   *   kpId, srcId, causeId, mastery:'unknown'|'known', starred, starAt,
    *   answer, createdAt,
    *   reviews: [{ date, correct:true|false }]
    * }
@@ -315,6 +315,7 @@
     }
     if (filter && filter.kpId) list = list.filter(e => e.kpId === filter.kpId);
     if (filter && filter.srcId) list = list.filter(e => e.srcId === filter.srcId);
+    if (filter && filter.causeId) list = list.filter(e => e.causeId === filter.causeId);
     if (filter && filter.mastery) {
       // 二态筛选：已掌握（停止推送）/ 未掌握（仍在推送）
       list = list.filter(e => (filter.mastery === 'known') ? isMastered(e) : !isMastered(e));
@@ -335,7 +336,7 @@
       subject: '数学',
       mode: 'text',
       text: '', image: null, images: [], pinyin: '',
-      kpId: null, srcId: null, mastery: 'unknown',
+      kpId: null, srcId: null, causeId: null, mastery: 'unknown',
       starred: false, starAt: '',
       answer: '', reviews: [],
     }, data, { createdAt: (data && data.createdAt) ? data.createdAt : created });
@@ -765,12 +766,12 @@
       // 旧数据两端都无 editAt 时退回「本地非空优先」，兼容历史数据。
       const led = Date.parse(le.editAt || 0) || 0, ced = Date.parse(ce.editAt || 0) || 0;
       if (ced > led) {
-        ['text','answer','images','image','kpId','srcId','mode','pinyin'].forEach(k => {
+        ['text','answer','images','image','kpId','srcId','causeId','mode','pinyin'].forEach(k => {
           if (ce[k] !== undefined) le[k] = ce[k];
         });
         le.editAt = ce.editAt;
       } else if (!led && !ced) {
-        ['text','answer','images','image','kpId','srcId','mode','pinyin'].forEach(k => {
+        ['text','answer','images','image','kpId','srcId','causeId','mode','pinyin'].forEach(k => {
           if (le[k] === undefined || le[k] === null || le[k] === '') le[k] = ce[k];
         });
       }
