@@ -411,6 +411,8 @@
   function dayStart(ts) { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); }
   // 把一批复习记录按「日期」去重：同一天只保留最后一条（日期/时间最新），并按日期升序返回。
   // 用于历史数据迁移与 recordReview，保证「每天仅一次批改、记最后一次」。
+  // 同日比较：先看批改时间 date；date 相同（如「修改最近一次对错」只改 correct 不改 date）时，
+  // 用 changedAt（批改结果改动戳）较晚者优先，确保本地修订不被云端旧值覆盖。
   function dedupeReviewsByDay(list) {
     const arr = Array.isArray(list) ? list : [];
     const byDay = new Map();
@@ -418,7 +420,13 @@
       if (!r || !r.date) return;
       const d = dayStart(new Date(r.date).getTime());
       const prev = byDay.get(d);
-      if (!prev || new Date(r.date).getTime() >= new Date(prev.date).getTime()) byDay.set(d, r);
+      if (!prev) { byDay.set(d, r); return; }
+      const rt = new Date(r.date).getTime(), pt = new Date(prev.date).getTime();
+      if (rt > pt) { byDay.set(d, r); return; }
+      if (rt === pt) {
+        const rc = Date.parse(r.changedAt || 0) || 0, pc = Date.parse(prev.changedAt || 0) || 0;
+        if (rc >= pc) byDay.set(d, r);
+      }
     });
     return Array.from(byDay.values()).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }
@@ -485,6 +493,24 @@
     if (e.practiceOnce) e.practiceOnce = null;   // 本次练习即落实「加练一次」，清除标记回归原周期/已掌握（置 null 以便随 Object.assign 持久化）
     updateError(id, e);
     autoSyncTick();
+  }
+
+  // 修改「最近一次批改」的对错：改 reviews 最后一条的 correct（不新增记录、不改日期）。
+  // 批改结果变化会影响周期与掌握，故按最新 reviews 重新推导掌握状态（可升可降），并打 masteryAt 供跨端同步。
+  // 返回改动后的错题，供 UI 就地刷新。
+  function setLastReviewResult(id, correct) {
+    const e = getError(id);
+    if (!e || !Array.isArray(e.reviews) || !e.reviews.length) return null;
+    const last = e.reviews[e.reviews.length - 1];
+    last.correct = !!correct;
+    last.changedAt = now();   // 批改结果改动戳：跨端去重时同日以此判定谁更新
+    delete last.result;   // 清理旧模型字段，统一用 correct
+    const shouldMaster = schedule(e).mastered;
+    if (shouldMaster && e.mastery !== 'known') { e.mastery = 'known'; e.masteryAt = now(); }
+    else if (!shouldMaster && e.mastery === 'known') { e.mastery = 'unknown'; e.masteryAt = now(); }
+    updateError(id, e);
+    autoSyncTick();
+    return e;
   }
 
   // 加练一次：在 days 天后额外推送一次（独立于正常周期；批改后回到原周期，不重置、不延长、不计入掌握所需连续答对次数）
@@ -938,7 +964,7 @@
     getSubjects, addSubject, deleteSubject, renameSubject, MASTERY, isChineseDictKp, isEnglishDictKp, lookupEn, lookupEnPhon,
     getKeywords, addKeyword, updateKeyword, deleteKeyword, pruneUnusedKeywords,
     getErrors, getError, addError, updateError, deleteError,
-    nextDueDate, isMastered, dueReviews, recordReview, getRType, isSchoolSource, setKeywordRType,
+    nextDueDate, isMastered, dueReviews, recordReview, setLastReviewResult, getRType, isSchoolSource, setKeywordRType,
     practiceOnceDays, addPracticeOnce, setMasteredFlag, setStar,
     snooze, getPracticeSession, setPracticeSession,
     getRedoList, addToRedo, removeFromRedo,

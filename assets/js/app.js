@@ -518,7 +518,7 @@
           ${badOnes.map(e => {
             const q = (isDictError(e) ? (e.pinyin || e.text || '') : (e.text || '')).slice(0, 200);
             return `<div class="rr-item bad">
-              <div class="rr-top">${subjTag(e.subject)}${kwTagHtml(e.kpId ? kwOf(e.kpId) : null, '', e.subject)}${e.causeId && kwOf(e.causeId) ? `<span class="tag cause-tag">错因·${esc(kwOf(e.causeId).name)}</span>` : ''}<span class="rr-res">✗ 做错</span></div>
+              <div class="rr-top">${subjTag(e.subject)}${kwTagHtml(e.kpId ? kwOf(e.kpId) : null, '', e.subject)}${e.causeId && kwOf(e.causeId) ? `<span class="tag cause-tag">错因·${esc(kwOf(e.causeId).name)}</span>` : ''}${lastResultBtnsHTML(e, false)}</div>
               ${q ? `<div class="rr-q">${fmtQuestion(e, q)}</div>` : ''}
               ${imgList(e).length ? `<div class="rr-imgs">${imgList(e).map(s => `<img class="zoomable" src="${s}" alt=""/>`).join('')}</div>` : ''}
               <div class="rr-a"><span>正确答案：</span>${e.answer ? fmtQuestion(e, e.answer) : '（未填写）'}</div>
@@ -532,7 +532,7 @@
             ${goodOnes.map(e => {
               const q = (isDictError(e) ? (e.pinyin || e.text || '') : (e.text || '')).slice(0, 200);
               return `<div class="rr-item good">
-                <div class="rr-top">${subjTag(e.subject)}<span class="rr-res ok">✓ 做对</span></div>
+                <div class="rr-top">${subjTag(e.subject)}${lastResultBtnsHTML(e, true)}</div>
                 ${q ? `<div class="rr-q">${fmtQuestion(e, q)}</div>` : ''}
                 <div class="rr-a"><span>答案：</span>${e.answer ? fmtQuestion(e, e.answer) : '—'}</div>
               </div>`;
@@ -572,6 +572,7 @@
     // 两个入口都进复习页，只是默认落在不同的切换标签上
     $('#startToday').addEventListener('click', () => { state.revTab = revCount ? 'due' : (redoDue.length ? 'redo' : 'due'); setView('review'); });
     $('#startRedo').addEventListener('click', () => { state.revTab = redoDue.length ? 'redo' : 'due'; setView('review'); });
+    bindLastResultOnce();
   }
   // 距离下次推送的相对天数（今天/明天/N 天后/已逾期 N 天）
   function dueRel(ts) {
@@ -610,11 +611,12 @@
     const ok = e.reviews.filter(r => r.correct).length;
     const bad = e.reviews.length - ok;
     if (!e.reviews.length) return '<div class="rev-detail-empty">尚未练习，暂无复习记录</div>';
+    const lastIdx = e.reviews.length - 1;
     return `<div class="records rev-detail">
       <p class="card-h">复习详情：复习 ${e.reviews.length} 次 · 正确 ${ok} 次 · 错误 ${bad} 次</p>
       ${e.reviews.map((r, i) => `<div class="rec"><span class="rd-idx">${i + 1}.</span>
         <span class="${r.correct ? 'r-ok' : 'r-bad'}">${r.correct ? '✓ 答对' : '✗ 答错'}</span>
-        <span class="rd-time">${fmtDate(r.date)}</span></div>`).join('')}
+        <span class="rd-time">${fmtDate(r.date)}</span>${i === lastIdx ? `<span class="rd-edit-lab">最近一次 · 改为</span>${lastResultBtnsHTML(e, r.correct === true)}` : ''}</div>`).join('')}
     </div>`;
   }
   // 复习卡片展开块：在 errorExpandHTML 基础上增加「答案」区（自测模式默认遮住）
@@ -746,6 +748,47 @@
     document.addEventListener('click', handleSymClick);
     _symClickBound = true;
   }
+  // 最近一次批改对错：可点按钮切换（首页批改回顾 / 笔记本展开区通用）
+  // lastOk: true=对 / false=错 / null=无记录
+  function lastResultBtnsHTML(e, lastOk) {
+    const id = e.id;
+    const ok = lastOk === true;
+    return `<span class="last-res-switch" data-last-id="${id}">
+      <button type="button" class="lrs-btn ok${ok ? ' on' : ''}" data-last-v="1" title="把最近一次改为答对">✓ 对</button>
+      <button type="button" class="lrs-btn bad${lastOk === false ? ' on' : ''}" data-last-v="0" title="把最近一次改为答错">✗ 错</button>
+    </span>`;
+  }
+  let _lastResBound = false;
+  function handleLastResultClick(ev) {
+    const btn = ev.target.closest('.lrs-btn[data-last-v]');
+    if (!btn) return;
+    ev.stopPropagation();
+    const wrap = btn.closest('.last-res-switch');
+    const id = wrap && wrap.dataset.lastId;
+    if (!id) return;
+    const e = DB.getError(id);
+    if (!e || !e.reviews || !e.reviews.length) { toast('这道题还没有批改记录'); return; }
+    const lastOk = e.reviews[e.reviews.length - 1].correct === true;
+    const want = btn.dataset.lastV === '1';
+    if (want === lastOk) return;   // 点已选中的不变
+    DB.setLastReviewResult(id, want);
+    toast(want ? '已改为本次答对 ✓' : '已改为本次答错 ✗');
+    // 重渲染当前视图，并恢复原先展开的卡片 / 折叠块
+    const openIds = new Set($$('.item.open').map(x => x.dataset.id));
+    const openDetails = new Set($$('details[open]').map((d, i) => d.dataset.k || i));
+    (views[state.view] || renderHome)();
+    $$('.item').forEach(x => {
+      if (openIds.has(x.dataset.id) && !x.classList.contains('open')) {
+        x.classList.add('open'); const ex = x.querySelector('.item-exp'); if (ex) ex.hidden = false;
+      }
+    });
+    $$('details').forEach((d, i) => { if (openDetails.has(d.dataset.k || i)) d.open = true; });
+  }
+  function bindLastResultOnce() {
+    if (_lastResBound) return;
+    document.addEventListener('click', handleLastResultClick);
+    _lastResBound = true;
+  }
   function kwTypeLabel(type) { return type === 'kp' ? '知识点' : type === 'cause' ? '错因' : '来源'; }
   function symBtnHTML(item) {
     const o = (typeof item === 'string') ? { sym: item } : item;
@@ -850,7 +893,7 @@
     $$('.item').forEach(it => {
       const exp = it.querySelector('.item-exp');
       if (exp) it.addEventListener('click', ev => {
-        if (ev.target.closest('.item-edit') || ev.target.closest('.item-star') || ev.target.closest('.speak-btn')) return;
+        if (ev.target.closest('.item-edit') || ev.target.closest('.item-star') || ev.target.closest('.speak-btn') || ev.target.closest('.lrs-btn')) return;
         exp.hidden = !exp.hidden;
         it.classList.toggle('open', !exp.hidden);
       });
@@ -1383,6 +1426,7 @@
     bindItems();
     bindItemChecks();
     bindBookChecks();
+    bindLastResultOnce();
   }
   // 勾选模式：卡片复选框切换选中状态
   function bindItemChecks() {
@@ -2379,6 +2423,7 @@
       const tip = `已按「${esc(tabName)}」页签${fch.length ? ' + 筛选（' + esc(fch.join(' · ')) + '）' : '（未加筛选）'}列出共 ${list.length} 道，勾选后导出为 A4 PDF。单份超过 5 页会自动拆分。`;
       openExportSelect(null, list, tip);
     });
+    bindLastResultOnce();
     updateRevBadge();
   }
 

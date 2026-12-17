@@ -914,6 +914,13 @@ body {
 .rr-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
 .rr-res { margin-left: auto; font-size: 11px; color: #d17878; font-weight: 600; }
 .rr-res.ok { color: #5f9c78; }
+/* 最近一次批改对错：可点切换 */
+.last-res-switch { display: inline-flex; gap: 4px; margin-left: auto; }
+.lrs-btn { font-size: 11px; line-height: 1; padding: 3px 8px; border: 0.5px solid var(--line); background: var(--surface); color: var(--ink-3); border-radius: 10px; cursor: pointer; }
+.lrs-btn.ok.on { background: var(--ok-soft, #e6f3ea); color: #5f9c78; border-color: #5f9c78; }
+.lrs-btn.bad.on { background: var(--bad-soft, #fbe7e7); color: #d17878; border-color: #d17878; }
+.rd-edit-lab { font-size: 11px; color: var(--ink-3); }
+.rec .last-res-switch { margin-left: 0; }
 .rr-q { font-size: 13px; line-height: 1.6; color: var(--ink); white-space: pre-wrap; }
 .rr-imgs img { max-width: 100%; border-radius: 6px; margin-top: 6px; }
 .rr-a { font-size: 12px; color: var(--ink-2); margin-top: 5px; line-height: 1.6; }
