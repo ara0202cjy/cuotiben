@@ -748,32 +748,24 @@
     document.addEventListener('click', handleSymClick);
     _symClickBound = true;
   }
-  // 最近一次批改对错：可点按钮切换（首页批改回顾 / 笔记本展开区通用）
+  // 最近一次批改对错：默认只读展示，点「✎ 修改」进入编辑态后才可切换（避免误触）
+  // 首页批改回顾 / 笔记本展开区通用。编辑态存 state.lastEditing（同时只允许一道题在编辑）。
   // lastOk: true=对 / false=错 / null=无记录
   function lastResultBtnsHTML(e, lastOk) {
     const id = e.id;
     const ok = lastOk === true;
+    if (!(state.lastEditing && state.lastEditing.has(id))) {
+      return `<span class="lrs-ro ${ok ? 'ok' : 'bad'}">${ok ? '✓ 做对' : '✗ 做错'}</span>`
+        + `<button type="button" class="lrs-enter" data-last-enter="${id}" title="修改最近一次批改的对错">✎ 修改</button>`;
+    }
     return `<span class="last-res-switch" data-last-id="${id}">
       <button type="button" class="lrs-btn ok${ok ? ' on' : ''}" data-last-v="1" title="把最近一次改为答对">✓ 对</button>
       <button type="button" class="lrs-btn bad${lastOk === false ? ' on' : ''}" data-last-v="0" title="把最近一次改为答错">✗ 错</button>
+      <button type="button" class="lrs-cancel" data-last-cancel="1" title="取消修改">取消</button>
     </span>`;
   }
-  let _lastResBound = false;
-  function handleLastResultClick(ev) {
-    const btn = ev.target.closest('.lrs-btn[data-last-v]');
-    if (!btn) return;
-    ev.stopPropagation();
-    const wrap = btn.closest('.last-res-switch');
-    const id = wrap && wrap.dataset.lastId;
-    if (!id) return;
-    const e = DB.getError(id);
-    if (!e || !e.reviews || !e.reviews.length) { toast('这道题还没有批改记录'); return; }
-    const lastOk = e.reviews[e.reviews.length - 1].correct === true;
-    const want = btn.dataset.lastV === '1';
-    if (want === lastOk) return;   // 点已选中的不变
-    DB.setLastReviewResult(id, want);
-    toast(want ? '已改为本次答对 ✓' : '已改为本次答错 ✗');
-    // 重渲染当前视图，并恢复原先展开的卡片 / 折叠块
+  // 重渲染当前视图，并恢复原先展开的卡片 / 折叠块
+  function rerenderKeepOpen() {
     const openIds = new Set($$('.item.open').map(x => x.dataset.id));
     const openDetails = new Set($$('details[open]').map((d, i) => d.dataset.k || i));
     (views[state.view] || renderHome)();
@@ -783,6 +775,42 @@
       }
     });
     $$('details').forEach((d, i) => { if (openDetails.has(d.dataset.k || i)) d.open = true; });
+  }
+  let _lastResBound = false;
+  function handleLastResultClick(ev) {
+    // 进入编辑态：只显示一个题的切换按钮
+    const enter = ev.target.closest('.lrs-enter[data-last-enter]');
+    if (enter) {
+      ev.stopPropagation();
+      const id = enter.dataset.lastEnter;
+      const e = DB.getError(id);
+      if (!e || !e.reviews || !e.reviews.length) { toast('这道题还没有批改记录'); return; }
+      state.lastEditing = new Set([id]);
+      rerenderKeepOpen();
+      return;
+    }
+    // 取消编辑
+    if (ev.target.closest('.lrs-cancel[data-last-cancel]')) {
+      ev.stopPropagation();
+      state.lastEditing = new Set();
+      rerenderKeepOpen();
+      return;
+    }
+    const btn = ev.target.closest('.lrs-btn[data-last-v]');
+    if (!btn) return;
+    ev.stopPropagation();
+    const wrap = btn.closest('.last-res-switch');
+    const id = wrap && wrap.dataset.lastId;
+    if (!id || !(state.lastEditing && state.lastEditing.has(id))) return;  // 未进入编辑态不改
+    const e = DB.getError(id);
+    if (!e || !e.reviews || !e.reviews.length) { toast('这道题还没有批改记录'); return; }
+    const lastOk = e.reviews[e.reviews.length - 1].correct === true;
+    const want = btn.dataset.lastV === '1';
+    if (want === lastOk) { state.lastEditing = new Set(); rerenderKeepOpen(); return; }
+    DB.setLastReviewResult(id, want);
+    toast(want ? '已改为本次答对 ✓' : '已改为本次答错 ✗');
+    state.lastEditing = new Set();   // 改完退回只读
+    rerenderKeepOpen();
   }
   function bindLastResultOnce() {
     if (_lastResBound) return;
@@ -893,7 +921,7 @@
     $$('.item').forEach(it => {
       const exp = it.querySelector('.item-exp');
       if (exp) it.addEventListener('click', ev => {
-        if (ev.target.closest('.item-edit') || ev.target.closest('.item-star') || ev.target.closest('.speak-btn') || ev.target.closest('.lrs-btn')) return;
+        if (ev.target.closest('.item-edit') || ev.target.closest('.item-star') || ev.target.closest('.speak-btn') || ev.target.closest('.lrs-btn') || ev.target.closest('.lrs-enter') || ev.target.closest('.lrs-cancel')) return;
         exp.hidden = !exp.hidden;
         it.classList.toggle('open', !exp.hidden);
       });

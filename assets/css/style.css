@@ -914,8 +914,14 @@ body {
 .rr-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 5px; }
 .rr-res { margin-left: auto; font-size: 11px; color: #d17878; font-weight: 600; }
 .rr-res.ok { color: #5f9c78; }
-/* 最近一次批改对错：可点切换 */
-.last-res-switch { display: inline-flex; gap: 4px; margin-left: auto; }
+/* 最近一次批改对错：默认只读，点「修改」进入编辑态 */
+.lrs-ro { font-size: 11px; font-weight: 600; }
+.lrs-ro.ok { color: #5f9c78; }
+.lrs-ro.bad { color: #d17878; }
+.lrs-enter { font-size: 11px; color: var(--ink-3); background: transparent; border: 0.5px solid var(--line); border-radius: 10px; padding: 2px 7px; cursor: pointer; margin-left: auto; }
+.lrs-enter:hover { color: var(--primary); border-color: var(--primary); }
+.lrs-cancel { font-size: 11px; color: var(--ink-3); background: transparent; border: 0; cursor: pointer; padding: 2px 5px; }
+.last-res-switch { display: inline-flex; gap: 4px; margin-left: auto; align-items: center; }
 .lrs-btn { font-size: 11px; line-height: 1; padding: 3px 8px; border: 0.5px solid var(--line); background: var(--surface); color: var(--ink-3); border-radius: 10px; cursor: pointer; }
 .lrs-btn.ok.on { background: var(--ok-soft, #e6f3ea); color: #5f9c78; border-color: #5f9c78; }
 .lrs-btn.bad.on { background: var(--bad-soft, #fbe7e7); color: #d17878; border-color: #d17878; }
