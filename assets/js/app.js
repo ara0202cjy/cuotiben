@@ -761,8 +761,14 @@
     return `<span class="last-res-switch" data-last-id="${id}">
       <button type="button" class="lrs-btn ok${ok ? ' on' : ''}" data-last-v="1" title="把最近一次改为答对">✓ 对</button>
       <button type="button" class="lrs-btn bad${lastOk === false ? ' on' : ''}" data-last-v="0" title="把最近一次改为答错">✗ 错</button>
-      <button type="button" class="lrs-cancel" data-last-cancel="1" title="取消修改">取消</button>
+      <button type="button" class="lrs-cancel" data-last-cancel="${id}" title="取消修改">取消</button>
     </span>`;
+  }
+  // 若当前开着「错题详情」弹窗，就地刷新其复习详情块（弹窗是一次性 DOM，不会随底层视图重渲染）
+  function refreshDetailReview(id) {
+    const box = $('#detailReview');
+    const e = id && DB.getError(id);
+    if (box && e) box.innerHTML = reviewDetailHTML(e);
   }
   // 重渲染当前视图，并恢复原先展开的卡片 / 折叠块
   function rerenderKeepOpen() {
@@ -787,13 +793,17 @@
       if (!e || !e.reviews || !e.reviews.length) { toast('这道题还没有批改记录'); return; }
       state.lastEditing = new Set([id]);
       rerenderKeepOpen();
+      refreshDetailReview(id);
       return;
     }
     // 取消编辑
-    if (ev.target.closest('.lrs-cancel[data-last-cancel]')) {
+    const cancel = ev.target.closest('.lrs-cancel[data-last-cancel]');
+    if (cancel) {
       ev.stopPropagation();
+      const id = cancel.dataset.lastCancel;
       state.lastEditing = new Set();
       rerenderKeepOpen();
+      refreshDetailReview(id);
       return;
     }
     const btn = ev.target.closest('.lrs-btn[data-last-v]');
@@ -806,11 +816,12 @@
     if (!e || !e.reviews || !e.reviews.length) { toast('这道题还没有批改记录'); return; }
     const lastOk = e.reviews[e.reviews.length - 1].correct === true;
     const want = btn.dataset.lastV === '1';
-    if (want === lastOk) { state.lastEditing = new Set(); rerenderKeepOpen(); return; }
+    if (want === lastOk) { state.lastEditing = new Set(); rerenderKeepOpen(); refreshDetailReview(id); return; }
     DB.setLastReviewResult(id, want);
     toast(want ? '已改为本次答对 ✓' : '已改为本次答错 ✗');
     state.lastEditing = new Set();   // 改完退回只读
     rerenderKeepOpen();
+    refreshDetailReview(id);
   }
   function bindLastResultOnce() {
     if (_lastResBound) return;
@@ -2256,7 +2267,7 @@
         <div class="detail-ans-body" id="ansBody" hidden><span class="ga-k">答案：</span>${esc(e.answer)}</div>
       </div>` : ''}
       <div class="detail-when">${nextPushText(e)}</div>
-      ${reviewDetailHTML(e)}
+      <div id="detailReview">${reviewDetailHTML(e)}</div>
       <div class="detail-actions">
         <button class="act" id="redoEarly">提前重练</button>
         <button class="act" id="practiceOnce">加练一次</button>
